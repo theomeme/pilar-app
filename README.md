@@ -1,31 +1,84 @@
-# Pilar
+# Pilar · Aplicativo
 
-Gerenciador multicanal para vendedores de peça única no Mercado Livre, Amazon e Enjoei.
-Promessa central: **nunca vender a mesma peça duas vezes**.
+O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do estoque. O objetivo é evitar que a mesma peça seja vendida duas vezes quando aparece em mais de um marketplace.
 
-Plano do MVP 1: https://claude.ai/artifact/X5aZKPn4G2WM9h9NLGjvip
+[Lista de espera](https://a3-kickoff-landpage.pages.dev/) · [Landing page](https://github.com/theomeme/pilar-landpage) · [Plano do MVP](https://claude.ai/artifact/X5aZKPn4G2WM9h9NLGjvip)
 
-## Stack
+## Estado do produto
 
-- Next.js (App Router) + TypeScript + Tailwind
-- Supabase (Postgres + login por link no e-mail)
-- Próximas etapas: Inngest (fila de sincronização), Vercel (hospedagem), Resend (alertas)
+| Área | Disponível no MVP |
+| --- | --- |
+| Acesso | Login por link enviado ao e-mail do vendedor |
+| Catálogo | Cadastro, edição e exclusão de peças com título, SKU, quantidade e custo unitário |
+| Enjoei | Vínculo com o anúncio e registro manual da venda |
+| Painel | Quantidade de peças e valor total do estoque a preço de custo |
 
-## Arquitetura
+**Em desenvolvimento** · Conexões com Mercado Livre e Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
 
-1. **Telas** (`src/app`): login, painel, conexão de canais, catálogo.
-2. **API e webhooks** (rotas do Next.js): OAuth do ML/Amazon e avisos de venda, que só são registrados e enfileirados.
-3. **Worker** (Inngest): processa cada venda, baixa o estoque do produto e pausa os anúncios nos outros canais (ou alerta no Enjoei), com reenvio automático e conferência periódica.
-4. **Banco** (`supabase/migrations`): `contas_canal`, `produtos`, `anuncios`, `pedidos`, `eventos_sync` e a view `valor_estoque`. Cada vendedor só vê os próprios dados (RLS).
+## Como uma venda altera o estoque
 
-## Rodando localmente
+Ao selecionar **Vendi no Enjoei**, o aplicativo chama a função [`registrar_venda_manual`](supabase/migrations/0002_venda_manual.sql) no PostgreSQL. Em uma única transação, ela baixa uma unidade e grava o pedido. Se o saldo chegar a zero, a função marca o anúncio vinculado como pausado no banco e registra eventos para os demais anúncios ativos da peça.
 
-1. Crie um projeto no [Supabase](https://supabase.com) (plano gratuito).
-2. No SQL Editor, rode os arquivos de `supabase/migrations/` em ordem (`0001`, `0002`, ...).
-3. Em Authentication > URL Configuration, adicione `http://localhost:3000/auth/callback` às Redirect URLs.
-4. Copie `.env.example` para `.env.local` e preencha com a URL e a anon key do projeto.
-5. `npm install` e `npm run dev`, depois abra http://localhost:3000.
+Esses eventos ficam na tabela `eventos_sync`. A execução da pausa nos marketplaces ainda depende das integrações externas.
+
+## Ambiente de desenvolvimento
+
+O aplicativo usa **Next.js 15** com App Router, **React 19**, **TypeScript** e **Tailwind CSS 4**. O Supabase fornece autenticação e banco PostgreSQL.
+
+### 1. Instale as dependências
+
+Use Node.js com npm e um projeto Supabase de desenvolvimento.
+
+```sh
+git clone https://github.com/theomeme/pilar-app.git
+cd pilar-app
+npm ci
+```
+
+### 2. Prepare o Supabase
+
+Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
+
+1. [0001_init.sql](supabase/migrations/0001_init.sql) cria as tabelas, as políticas de acesso por vendedor e a visão `valor_estoque`.
+2. [0002_venda_manual.sql](supabase/migrations/0002_venda_manual.sql) cria a função que registra a venda e atualiza o saldo.
+
+Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
+
+### 3. Configure o ambiente local
+
+Crie `.env.local` na raiz do projeto e preencha as variáveis com os valores do seu ambiente de desenvolvimento.
+
+```dotenv
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
+```
+
+### 4. Inicie o aplicativo
+
+```sh
+npm run dev
+```
+
+Abra [localhost:3000](http://localhost:3000) e solicite o link de acesso. Para conferir o fluxo, cadastre uma peça com uma unidade, custo de R$ 35,90 e um link do Enjoei. Registre a venda na ficha da peça. O painel deve exibir uma unidade a menos e uma redução de R$ 35,90 no custo total do estoque.
+
+## Comandos
+
+| Comando | Finalidade |
+| --- | --- |
+| `npm run dev` | Iniciar o servidor de desenvolvimento |
+| `npm run lint` | Verificar o código com ESLint |
+| `npm run typecheck` | Validar os tipos sem gerar arquivos de saída |
+| `npm run build` | Gerar a versão de produção |
+| `npm start` | Servir a versão gerada pelo build |
+
+## Organização do código
+
+- [src/app/](src/app/) reúne as rotas, o login, o painel e as ações de catálogo.
+- [src/components/](src/components/) contém os formulários de peças e vendas.
+- [src/lib/](src/lib/) concentra os clientes do Supabase e a conversão entre reais e centavos.
+- [supabase/migrations/](supabase/migrations/) mantém o histórico do esquema e das funções do banco.
 
 ## Licença
 
-Software proprietário — todos os direitos reservados. Este repositório **não é open source**; veja [LICENSE](LICENSE).
+© 2026 Theodoro Mimura. Software proprietário, com todos os direitos reservados. O código está disponível publicamente para consulta. Consulte os [termos de uso](LICENSE).
