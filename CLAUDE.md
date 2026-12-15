@@ -1,0 +1,67 @@
+# CLAUDE.md
+
+Guia para o Claude (e para quem mais contribuir) trabalhar no **Pilar**: gerenciador multicanal para vendedores de peça única (brechós, usados, colecionáveis) no Mercado Livre, Amazon e Enjoei. Promessa central: **nunca vender a mesma peça duas vezes**.
+
+- Plano do MVP 1: https://claude.ai/artifact/X5aZKPn4G2WM9h9NLGjvip
+- Arquitetura e como rodar localmente: [README.md](README.md)
+- A landing page com lista de espera fica em outro repositório.
+
+## Comandos
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run typecheck  # tsc --noEmit
+npm run lint
+npm run build
+```
+
+Antes de abrir um PR, rode `typecheck` e `lint` (e `build` quando mexer em rotas ou config). Ainda não há testes automatizados.
+
+Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite segredos.
+
+## Stack
+
+- Next.js (App Router) + TypeScript + Tailwind v4, alias `@/*` para `src/*`.
+- Supabase: Postgres + login por link no e-mail (`@supabase/ssr`).
+- Próximas etapas: Inngest (fila de sincronização), Vercel (deploy), Resend (alertas por e-mail).
+
+## Convenções
+
+- **Português em tudo que é do domínio:** nomes de tabelas, colunas, funções, variáveis, rotas e textos de tela (`produtos`, `anuncios`, `paraCentavos`, `/pecas`). Termos técnicos do framework continuam em inglês.
+- **Textos para o usuário** em pt-BR, curtos e diretos (ex.: "Dê um título para a peça.").
+- **Dinheiro sempre em centavos inteiros** (`*_centavos`). Converta só na borda com `reais()`, `paraCentavos()` e `centavosParaCampo()` de `src/lib/dinheiro.ts`.
+- **Estilos:** reuse as classes de `src/components/estilos.ts` (`campo`, `botao`, `cartao`, `textoSuave`...) e suporte modo escuro (`dark:`).
+- **Supabase:**
+  - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`.
+  - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
+  - Toda tabela tem `user_id` e **RLS** para o vendedor ver só os próprios dados. Tabela nova sem RLS não entra.
+  - Operações que precisam ser atômicas (ex.: baixar estoque e pausar anúncios) vão em função SQL (`registrar_venda_manual`), não em várias chamadas do cliente.
+- **Migrations:** arquivos novos e numerados em `supabase/migrations/` (`0003_...sql`). Nunca edite uma migration já mergeada; crie outra. Comente o porquê em português.
+
+## Modelo de domínio
+
+- `produtos` é a peça: **quantidade e custo vivem aqui**, não nos anúncios.
+- `anuncios` liga um produto a um canal (`mercado_livre`, `amazon`, `enjoei`). No Enjoei guardamos só o link (não há API pública).
+- `contas_canal` guarda as contas conectadas; tokens OAuth **sempre criptografados**, nunca em texto puro (LGPD).
+- `pedidos` registra vendas; `eventos_sync` é o log de cada ação de sincronização (pausar, alertar, reenviar).
+- View `valor_estoque`: custo × quantidade das peças em estoque.
+
+Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada.
+
+## Integrações (planejadas)
+
+- **Mercado Livre:** OAuth 2.0 (token de ~6 h, renovar automaticamente), webhooks de pedidos e itens; pausar = status pausado ou quantidade zero. Precisa de URL pública com HTTPS, então chega junto com o deploy na Vercel.
+- **Amazon SP-API:** só vendas próprias (FBM); FBA fica fora do MVP. Zerar oferta pela Listings Items API.
+- **Rede de segurança:** conferência a cada 5 a 10 min dos pedidos recentes, para não perder venda se um webhook falhar.
+- Webhooks só registram e enfileiram; o processamento pesado fica no worker.
+
+## Fora do MVP 1
+
+Nota fiscal, etiquetas e frete, Shopee, criação ou edição de anúncios, precificação, app nativo.
+
+## Git
+
+- Commits e PRs em português, descrevendo o que muda para o vendedor.
+- Branch padrão: `main`. Trabalhe em branch e abra PR; não faça push direto na `main`.
+- O código é proprietário (veja `LICENSE`).
