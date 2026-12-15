@@ -30,7 +30,7 @@ Jornada pronta: `node .claude/skills/verify-pilar/scripts/jornada-venda-enjoei.c
 
 ## Gotchas
 
-- **Formulário desatualizado depois da venda.** Logo após "Vendi no Enjoei", sem recarregar, o campo `Quantidade` da ficha continua mostrando o valor antigo (por exemplo, 1) e o botão de venda ainda parece habilitado. Se o vendedor clicar em `Salvar alterações` nesse estado, deve gravar o estoque antigo de volta. A jornada recarrega antes de conferir; não trate essa tela intermediária como prova de estoque.
+- **Formulário desatualizado depois da venda.** Logo após "Vendi no Enjoei", sem recarregar, o campo `Quantidade` da ficha continua mostrando o valor antigo (por exemplo, 1) e o botão de venda ainda parece habilitado. Se o vendedor clicar em `Salvar alterações` nesse estado, o estoque antigo volta a ser gravado (reproduzido em 2026-12-15: `quantidade` voltou a 1 com o anúncio do Enjoei ainda `pausado`). A jornada recarrega antes de conferir; não trate essa tela intermediária como prova de estoque.
 - `venda-sem-estoque` não é alcançável pela tela com estoque 0, porque o botão fica desabilitado. Só aparece com duas abas abertas na mesma peça; teste assim ou declare como não alcançado.
 - `venda-eventos`: ainda não há caminho de usuário para criar anúncios de Mercado Livre ou Amazon, então não dá para provar pela interface que outros canais receberam evento. Declare como não alcançado em vez de inserir anúncios direto no banco.
 - O preço vazio vira R$ 0,00 (`paraCentavos("")` retorna 0) e a venda é aceita.
