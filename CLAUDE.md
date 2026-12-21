@@ -13,10 +13,11 @@ npm install
 npm run dev        # http://localhost:3000
 npm run typecheck  # tsc --noEmit
 npm run lint
+npm test           # vitest
 npm run build
 ```
 
-Antes de abrir um PR, rode `typecheck` e `lint` (e `build` quando mexer em rotas ou config). Ainda não há testes automatizados.
+Antes de abrir um PR, rode `typecheck`, `lint` e `test` (e `build` quando mexer em rotas ou config).
 
 Para provar que uma mudança funciona na tela, use a skill `verify-pilar` (`.claude/skills/verify-pilar/`): ela sobe o Supabase local no Docker (`supabase/config.jsonc`) e dirige o app como um vendedor, com login pelo link do e-mail.
 

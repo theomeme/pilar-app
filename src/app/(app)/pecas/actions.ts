@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { paraCentavos } from "@/lib/dinheiro";
+import { lerLinkEnjoei } from "@/lib/enjoei";
 
 export type Estado = { erro?: string; ok?: string } | undefined;
 
@@ -21,18 +22,6 @@ function lerPeca(formData: FormData) {
   return { dados: { titulo, sku, quantidade, custo_centavos: custo } } as const;
 }
 
-function lerLinkEnjoei(formData: FormData): string | null | { erro: string } {
-  const url = String(formData.get("enjoei") ?? "").trim();
-  if (!url) return null;
-  try {
-    const u = new URL(url);
-    if (!u.hostname.endsWith("enjoei.com.br")) return { erro: "O link precisa ser de enjoei.com.br." };
-    return u.toString();
-  } catch {
-    return { erro: "Link do Enjoei inválido." };
-  }
-}
-
 async function salvarEnjoei(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
@@ -44,10 +33,11 @@ async function salvarEnjoei(
     .select("id")
     .eq("produto_id", produtoId)
     .eq("canal", "enjoei")
+    .eq("user_id", userId)
     .maybeSingle();
 
   if (!url) {
-    if (atual) await supabase.from("anuncios").delete().eq("id", atual.id);
+    if (atual) await supabase.from("anuncios").delete().eq("id", atual.id).eq("user_id", userId);
     return null;
   }
   const { error } = atual
@@ -55,6 +45,7 @@ async function salvarEnjoei(
         .from("anuncios")
         .update({ url, atualizado_em: new Date().toISOString() })
         .eq("id", atual.id)
+        .eq("user_id", userId)
     : await supabase
         .from("anuncios")
         .insert({ user_id: userId, produto_id: produtoId, canal: "enjoei", url });
@@ -102,7 +93,8 @@ export async function atualizarPeca(id: string, _: Estado, formData: FormData): 
   const { error } = await supabase
     .from("produtos")
     .update({ ...lido.dados, atualizado_em: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", user.id);
   if (error) return { erro: "Não foi possível salvar as alterações." };
 
   if (await salvarEnjoei(supabase, user.id, id, enjoei))
@@ -115,7 +107,12 @@ export async function atualizarPeca(id: string, _: Estado, formData: FormData): 
 
 export async function excluirPeca(id: string) {
   const supabase = await createClient();
-  await supabase.from("produtos").delete().eq("id", id);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  await supabase.from("produtos").delete().eq("id", id).eq("user_id", user.id);
   revalidatePath("/pecas");
   redirect("/pecas");
 }
@@ -125,6 +122,11 @@ export async function venderNoEnjoei(id: string, _: Estado, formData: FormData):
   if (preco === null) return { erro: "Preço inválido. Use por exemplo 89,90." };
 
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
   const { data: restante, error } = await supabase.rpc("registrar_venda_manual", {
     p_produto_id: id,
     p_canal: "enjoei",
