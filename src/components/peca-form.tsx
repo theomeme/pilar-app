@@ -37,6 +37,7 @@ export function PecaForm({
         <label className="flex flex-col gap-1 text-sm font-medium">
           Quantidade
           <input
+            key={valores.quantidade ?? 1}
             name="quantidade"
             type="number"
             min={0}
