@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import nextConfig from "../../next.config";
 
 const raiz = resolve(__dirname, "../..");
@@ -23,11 +23,20 @@ describe("migration 0003 de venda manual", () => {
   });
 });
 
+async function cspAtual() {
+  expect(nextConfig.headers).toBeTypeOf("function");
+  const grupos = await nextConfig.headers!();
+  const headers = Object.fromEntries(grupos[0].headers.map((h) => [h.key, h.value]));
+  return headers;
+}
+
 describe("headers de segurança", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("envia CSP, anti-clickjacking, nosniff, referrer e HSTS", async () => {
-    expect(nextConfig.headers).toBeTypeOf("function");
-    const grupos = await nextConfig.headers!();
-    const headers = Object.fromEntries(grupos[0].headers.map((h) => [h.key, h.value]));
+    const headers = await cspAtual();
 
     expect(headers["X-Frame-Options"]).toBe("DENY");
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
@@ -36,5 +45,26 @@ describe("headers de segurança", () => {
     expect(headers["Content-Security-Policy"]).toContain("default-src 'self'");
     expect(headers["Content-Security-Policy"]).toContain("https://*.supabase.co");
     expect(headers["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+  });
+
+  it("em produção não libera localhost nem unsafe-eval na CSP", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const csp = (await cspAtual())["Content-Security-Policy"];
+
+    expect(csp).toContain("connect-src 'self' https://*.supabase.co wss://*.supabase.co");
+    expect(csp).not.toContain("localhost");
+    expect(csp).not.toContain("127.0.0.1");
+    expect(csp).not.toContain("unsafe-eval");
+  });
+
+  it("fora de produção libera localhost e unsafe-eval para o Supabase e o Next locais", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const csp = (await cspAtual())["Content-Security-Policy"];
+
+    expect(csp).toContain("http://127.0.0.1:*");
+    expect(csp).toContain("http://localhost:*");
+    expect(csp).toContain("ws://127.0.0.1:*");
+    expect(csp).toContain("ws://localhost:*");
+    expect(csp).toContain("'unsafe-eval'");
   });
 });
