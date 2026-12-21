@@ -41,6 +41,7 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 
 1. [0001_init.sql](supabase/migrations/0001_init.sql) cria as tabelas, as políticas de acesso por vendedor e a visão `valor_estoque`.
 2. [0002_venda_manual.sql](supabase/migrations/0002_venda_manual.sql) cria a função que registra a venda e atualiza o saldo.
+3. [0003_hardening_venda_manual.sql](supabase/migrations/0003_hardening_venda_manual.sql) reforça essa função: sessão obrigatória, valores não negativos e filtro pelo vendedor.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 
@@ -69,6 +70,7 @@ Abra [localhost:3000](http://localhost:3000) e solicite o link de acesso. Para c
 | `npm run dev` | Iniciar o servidor de desenvolvimento |
 | `npm run lint` | Verificar o código com ESLint |
 | `npm run typecheck` | Validar os tipos sem gerar arquivos de saída |
+| `npm test` | Rodar os testes automatizados |
 | `npm run build` | Gerar a versão de produção |
 | `npm start` | Servir a versão gerada pelo build |
 
