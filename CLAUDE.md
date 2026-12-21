@@ -19,6 +19,8 @@ npm run build
 
 Antes de abrir um PR, rode `typecheck`, `lint` e `test` (e `build` quando mexer em rotas ou config).
 
+Para provar que uma mudança funciona na tela, use a skill `verify-pilar` (`.claude/skills/verify-pilar/`): ela sobe o Supabase local no Docker (`supabase/config.jsonc`) e dirige o app como um vendedor, com login pelo link do e-mail.
+
 Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite segredos.
 
 ## Stack
