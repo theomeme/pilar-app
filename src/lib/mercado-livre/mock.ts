@@ -1,4 +1,4 @@
-/** Respostas fixas do modo simulado (ML_MOCK=1). Sem chamada ao Mercado Livre. */
+/** Respostas fixas do modo simulado (ML_MOCK=1 fora de produção). Sem chamada ao Mercado Livre. */
 
 export const CODIGO_SIMULADO = "codigo-simulado";
 

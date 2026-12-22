@@ -81,4 +81,34 @@ describe("início da conexão com o Mercado Livre", () => {
     expect(destino.searchParams.get("state")).toBe(pedido.state);
     expect(cookie?.secure).toBe(false);
   });
+
+  it("no preview com ML_MOCK=1 volta ao callback simulado", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    createClient.mockResolvedValue(cliente({ id: "user-1" }));
+    const { GET } = await import("./route");
+
+    const resposta = await GET(
+      new NextRequest("https://pilar-preview.vercel.app/api/integracoes/mercadolivre/conectar"),
+    );
+
+    const destino = new URL(resposta.headers.get("location")!);
+    expect(destino.pathname).toBe("/api/integracoes/mercadolivre/callback");
+    expect(destino.searchParams.get("code")).toBe("codigo-simulado");
+  });
+
+  it("em produção ignora ML_MOCK=1 e manda ao Mercado Livre real", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    createClient.mockResolvedValue(cliente({ id: "user-1" }));
+    const { GET } = await import("./route");
+
+    const resposta = await GET(
+      new NextRequest("https://pilar-app.vercel.app/api/integracoes/mercadolivre/conectar"),
+    );
+
+    const destino = new URL(resposta.headers.get("location")!);
+    expect(destino.origin).toBe("https://auth.mercadolivre.com.br");
+    expect(destino.searchParams.get("code_challenge_method")).toBe("S256");
+  });
 });

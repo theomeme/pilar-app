@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   desafioPkce,
   ErroMercadoLivre,
+  modoSimulado,
   renovarTokens,
   trocarCodigo,
   urlAutorizacao,
@@ -105,6 +106,48 @@ describe("OAuth do Mercado Livre", () => {
 
     await expect(trocarCodigo("codigo-simulado", "qualquer")).resolves.toEqual(TOKEN_SIMULADO);
     await expect(renovarTokens("token-refresh-simulado")).resolves.toEqual(TOKEN_RENOVADO_SIMULADO);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ML_MOCK=1 em produção não usa o modo simulado", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        access_token: "acesso-real",
+        refresh_token: "refresh-real",
+        expires_in: 21600,
+        user_id: 55,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(modoSimulado()).toBe(false);
+    await expect(trocarCodigo("codigo-1", "verificador-1")).resolves.toMatchObject({
+      refresh_token: "refresh-real",
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("ML_MOCK=1 no preview usa o modo simulado", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(modoSimulado()).toBe(true);
+    await expect(trocarCodigo("codigo-simulado", "qualquer")).resolves.toEqual(TOKEN_SIMULADO);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ML_MOCK=1 no ambiente local usa o modo simulado", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    vi.stubEnv("VERCEL_ENV", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(modoSimulado()).toBe(true);
+    await expect(trocarCodigo("codigo-simulado", "qualquer")).resolves.toEqual(TOKEN_SIMULADO);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

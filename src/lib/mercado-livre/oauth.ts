@@ -36,7 +36,8 @@ export class ErroMercadoLivre extends Error {
 }
 
 export function modoSimulado(): boolean {
-  return process.env.ML_MOCK === "1";
+  // Em produção o Mercado Livre real vale mesmo se ML_MOCK=1 tiver sido definido por engano.
+  return process.env.ML_MOCK === "1" && process.env.VERCEL_ENV !== "production";
 }
 
 function base64url(bytes: Buffer): string {
