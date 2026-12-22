@@ -1,0 +1,164 @@
+import type { createClient } from "@/lib/supabase/server";
+import { cifrar, decifrar, ErroCripto } from "./cripto";
+import { ErroMercadoLivre, renovarTokens, type TokensMl } from "./oauth";
+
+type Cliente = Awaited<ReturnType<typeof createClient>>;
+
+const FOLGA_RENOVACAO_MS = 5 * 60 * 1000;
+
+export type ContaMercadoLivre = {
+  id: string;
+  user_id: string;
+  apelido: string | null;
+  access_token_cifrado: string | null;
+  refresh_token_cifrado: string | null;
+  token_expira_em: string | null;
+};
+
+export type TokenValido =
+  | { ok: true; accessToken: string; contaId: string }
+  | { ok: false; motivo: "ausente" | "reconectar" };
+
+const renovacoes = new Map<string, Promise<TokenValido>>();
+
+function precisaRenovar(expiraEm: string | null, agora = Date.now()): boolean {
+  if (!expiraEm) return true;
+  const instante = Date.parse(expiraEm);
+  if (Number.isNaN(instante)) return true;
+  return instante - agora < FOLGA_RENOVACAO_MS;
+}
+
+export async function gravarContaMercadoLivre(
+  supabase: Cliente,
+  userId: string,
+  tokens: TokensMl,
+  apelido: string | null,
+): Promise<void> {
+  const agora = new Date();
+  const linha = {
+    user_id: userId,
+    canal: "mercado_livre" as const,
+    id_externo: String(tokens.user_id),
+    apelido,
+    access_token_cifrado: cifrar(tokens.access_token),
+    refresh_token_cifrado: cifrar(tokens.refresh_token),
+    token_expira_em: new Date(agora.getTime() + tokens.expires_in * 1000).toISOString(),
+    escopos: tokens.scope ?? null,
+    atualizada_em: agora.toISOString(),
+  };
+
+  const { data: existente } = await supabase
+    .from("contas_canal")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("canal", "mercado_livre")
+    .maybeSingle();
+
+  const { error } = existente
+    ? await supabase.from("contas_canal").update(linha).eq("id", existente.id).eq("user_id", userId)
+    : await supabase.from("contas_canal").insert(linha);
+
+  if (error) throw new ErroMercadoLivre("falha");
+}
+
+async function lerConta(supabase: Cliente, userId: string): Promise<ContaMercadoLivre | null> {
+  const { data } = await supabase
+    .from("contas_canal")
+    .select("id, user_id, apelido, access_token_cifrado, refresh_token_cifrado, token_expira_em")
+    .eq("user_id", userId)
+    .eq("canal", "mercado_livre")
+    .maybeSingle();
+  return data;
+}
+
+async function gravarTokensRenovados(
+  supabase: Cliente,
+  conta: ContaMercadoLivre,
+  tokens: TokensMl,
+): Promise<void> {
+  const agora = new Date();
+  const { error } = await supabase
+    .from("contas_canal")
+    .update({
+      access_token_cifrado: cifrar(tokens.access_token),
+      refresh_token_cifrado: cifrar(tokens.refresh_token),
+      token_expira_em: new Date(agora.getTime() + tokens.expires_in * 1000).toISOString(),
+      escopos: tokens.scope ?? null,
+      atualizada_em: agora.toISOString(),
+    })
+    .eq("id", conta.id)
+    .eq("user_id", conta.user_id);
+  if (error) throw new ErroMercadoLivre("falha");
+}
+
+function tokenDaConta(conta: ContaMercadoLivre): TokenValido {
+  if (!conta.access_token_cifrado || !conta.refresh_token_cifrado) {
+    return { ok: false, motivo: "reconectar" };
+  }
+  try {
+    return { ok: true, accessToken: decifrar(conta.access_token_cifrado), contaId: conta.id };
+  } catch (erro) {
+    if (erro instanceof ErroCripto) return { ok: false, motivo: "reconectar" };
+    throw erro;
+  }
+}
+
+async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre): Promise<TokenValido> {
+  if (!conta.refresh_token_cifrado) return { ok: false, motivo: "reconectar" };
+
+  let refresh: string;
+  try {
+    refresh = decifrar(conta.refresh_token_cifrado);
+  } catch {
+    return { ok: false, motivo: "reconectar" };
+  }
+
+  try {
+    const tokens = await renovarTokens(refresh);
+    await gravarTokensRenovados(supabase, conta, tokens);
+    return { ok: true, accessToken: tokens.access_token, contaId: conta.id };
+  } catch (erro) {
+    if (erro instanceof ErroMercadoLivre && erro.codigo === "invalid_grant") {
+      // Outra renovação pode ter gravado tokens novos; o refresh antigo deixa de valer.
+      const atual = await lerConta(supabase, conta.user_id);
+      if (atual && !precisaRenovar(atual.token_expira_em)) return tokenDaConta(atual);
+      return { ok: false, motivo: "reconectar" };
+    }
+    throw erro;
+  }
+}
+
+async function obterTokenValidoSemTrava(supabase: Cliente, userId: string): Promise<TokenValido> {
+  const conta = await lerConta(supabase, userId);
+  if (!conta) return { ok: false, motivo: "ausente" };
+
+  if (!precisaRenovar(conta.token_expira_em)) return tokenDaConta(conta);
+  return renovarConta(supabase, conta);
+}
+
+/** Devolve um access token utilizável. Renova se faltar menos de 5 minutos. */
+export async function obterTokenValido(supabase: Cliente, userId: string): Promise<TokenValido> {
+  // Trava em memória por vendedor: o refresh token do ML só vale uma vez.
+  const emCurso = renovacoes.get(userId);
+  if (emCurso) return emCurso;
+
+  const tarefa = obterTokenValidoSemTrava(supabase, userId).finally(() => {
+    renovacoes.delete(userId);
+  });
+  renovacoes.set(userId, tarefa);
+  return tarefa;
+}
+
+export function contaPrecisaReconectar(conta: {
+  access_token_cifrado: string | null;
+  refresh_token_cifrado: string | null;
+}): boolean {
+  if (!conta.access_token_cifrado || !conta.refresh_token_cifrado) return true;
+  try {
+    decifrar(conta.access_token_cifrado);
+    decifrar(conta.refresh_token_cifrado);
+    return false;
+  } catch {
+    return true;
+  }
+}
