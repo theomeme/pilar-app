@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { urlRetornoAuth } from "@/lib/url-retorno-auth";
 
 export async function enviarLink(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
@@ -11,7 +12,7 @@ export async function enviarLink(formData: FormData) {
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback`,
+      emailRedirectTo: urlRetornoAuth(),
     },
   });
 
