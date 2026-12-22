@@ -9,7 +9,7 @@ const createClient = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }));
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
-    <a href={href} className={className}>
+    <a href={href} className={className} data-next-link="">
       {children}
     </a>
   ),
@@ -82,10 +82,22 @@ describe("Painel", () => {
     createClient.mockResolvedValue(clientePainel(0));
     await renderPainel();
 
-    expect(screen.getByRole("link", { name: "Conectar Mercado Livre" })).toHaveAttribute(
-      "href",
-      "/api/integracoes/mercadolivre/conectar",
+    const conectar = screen.getByRole("link", { name: "Conectar Mercado Livre" });
+    expect(conectar.tagName).toBe("A");
+    expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
+    expect(conectar).not.toHaveAttribute("data-next-link");
+    expect(screen.getByRole("link", { name: "Cadastre suas peças" })).toHaveAttribute(
+      "data-next-link",
     );
+  });
+
+  it("o botão de conectar é uma âncora comum, não um Link do Next.js", async () => {
+    createClient.mockResolvedValue(clientePainel(0));
+    await renderPainel();
+
+    const conectar = screen.getByRole("link", { name: "Conectar Mercado Livre" });
+    expect(conectar).toBeInstanceOf(HTMLAnchorElement);
+    expect(conectar).not.toHaveAttribute("data-next-link");
   });
 
   it("com conta mostra o apelido e Desconectar, sem tokens no HTML", async () => {
@@ -124,7 +136,9 @@ describe("Painel", () => {
     await renderPainel();
 
     expect(screen.getByText("Conecte o Mercado Livre de novo.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
+    const conectar = screen.getByRole("link", { name: "Conectar Mercado Livre" });
+    expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
+    expect(conectar).not.toHaveAttribute("data-next-link");
   });
 
   it("mostra a mensagem de colaborador", async () => {

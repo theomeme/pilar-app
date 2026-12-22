@@ -61,9 +61,10 @@ export default async function PainelPage({
                 <p className="text-sm">Conecte o Mercado Livre de novo.</p>
               )}
               <p className="text-sm">
-                <Link href="/api/integracoes/mercadolivre/conectar" className={botao}>
+                {/* Âncora comum: o Link do Next.js prefetcha a rota e, no modo simulado, conecta sozinho. */}
+                <a href="/api/integracoes/mercadolivre/conectar" className={botao}>
                   Conectar Mercado Livre
-                </Link>
+                </a>
               </p>
               <p className={textoSuave}>
                 Amazon em breve.{" "}
