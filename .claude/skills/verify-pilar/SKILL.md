@@ -52,7 +52,8 @@ Seletores estáveis (nomes acessíveis da interface, em pt-BR):
 | Lista de peças | link `Nova peça`; cada peça é um link com o título, e o selo `N em estoque` ou `Vendida` |
 | Formulário da peça | `getByLabel("Título")`, `"SKU (opcional)"`, `"Quantidade"`, `"Custo (R$)"`, `"Link do anúncio no Enjoei"`; botão `Salvar peça` (nova) ou `Salvar alterações` (ficha) |
 | Venda no Enjoei | título `Vendeu no Enjoei?`, `getByLabel("Preço de venda (R$)")`, botão `Vendi no Enjoei` |
-| Painel | textos `Valor do estoque (custo)`, `R$ X,XX`, `N peças em estoque` |
+| Painel | textos `Valor do estoque (custo)`, `R$ X,XX`, `1 peça em estoque` ou `N peças em estoque` |
+| Ficha da peça | botão `Excluir peça` (abre diálogo com `Cancelar` e `Excluir`); seção `Anúncios` com canal e `Ativo`/`Pausado`/`Encerrado`, ou `Sem anúncio` |
 
 Jornada pronta, que cobre login, cadastro, painel, venda e efeitos no banco:
 

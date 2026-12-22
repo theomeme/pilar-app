@@ -29,13 +29,13 @@ Pré-condições:
 - **Validar.** Em `Nova peça`, envie custo `abc`: aparece "Custo inválido. Use por exemplo 35,90.". Envie link `https://exemplo.com/x`: aparece "O link precisa ser de enjoei.com.br.". Título vazio é barrado pelo `required` do navegador, sem ir ao servidor.
 - **Editar.** Abra a peça, mude `"Quantidade"` para `2` e clique em `Salvar alterações`. Aparece "Alterações salvas."; depois de recarregar, o campo mostra `2` e a lista mostra "2 em estoque".
 - **Remover o Enjoei.** Na ficha, esvazie o link e salve. A seção "Vendeu no Enjoei?" some depois de recarregar, e a lista perde o "· Enjoei".
-- **Excluir.** Na ficha, clique em `getByRole("button", { name: "Excluir peça" })`. A URL vira `/pecas` e a peça some.
+- **Excluir.** Na ficha, clique em `getByRole("button", { name: "Excluir peça" })`. Abre um diálogo com o nome da peça, o aviso de que a exclusão não tem volta, `Cancelar` (foco inicial) e `Excluir`. Cancelar fecha o diálogo e a peça continua. Confirmar leva a `/pecas` e a peça some.
 - **Isolamento.** Num segundo contexto, com outro `emailDeTeste()`, abra `/pecas/<id da peça do primeiro>`. Deve dar 404 (`notFound`).
 - **Prova.** Screenshots antes e depois de cada mutação, mais `consultar(env, "produtos?titulo=eq.<título>&select=*,anuncios(*)")` para conferir quantidade, `custo_centavos` e o anúncio.
 
 ## Gotchas
 
-- `Excluir peça` não pede confirmação: apaga na hora.
+- `Excluir peça` abre confirmação; só o botão `Excluir` do diálogo chama a exclusão. Escape e `Cancelar` fecham sem apagar.
 - Quantidade negativa é barrada pelo `min=0` do navegador; para testar a mensagem do servidor seria preciso burlar a tela, o que não é caminho de usuário.
 - O custo aceita `35,90`, `35.90` e `1.234,56`; o banco guarda centavos inteiros (`custo_centavos`).
 - O rótulo do campo do Enjoei inclui o texto de ajuda; use `getByLabel("Link do anúncio no Enjoei")` (busca por trecho), não o rótulo completo.

@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { centavosParaCampo } from "@/lib/dinheiro";
 import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
+import { AnunciosVinculados } from "@/components/anuncios-vinculados";
+import { ExcluirPeca } from "@/components/excluir-peca";
 import { cartao, textoSuave } from "@/components/estilos";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
@@ -14,7 +16,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
   const supabase = await createClient();
   const { data: peca } = await supabase
     .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(canal, url, status)")
+    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(id, canal, url, status)")
     .eq("id", id)
     .maybeSingle();
   if (!peca) notFound();
@@ -40,6 +42,8 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
         }}
       />
 
+      <AnunciosVinculados anuncios={peca.anuncios} />
+
       {enjoei && (
         <section className={`mt-8 ${cartao}`}>
           <h2 className="font-semibold">Vendeu no Enjoei?</h2>
@@ -53,9 +57,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
-      <form action={excluirPeca.bind(null, peca.id)} className="mt-8">
-        <button className="text-sm text-red-600 underline">Excluir peça</button>
-      </form>
+      <ExcluirPeca action={excluirPeca.bind(null, peca.id)} titulo={peca.titulo} />
     </>
   );
 }

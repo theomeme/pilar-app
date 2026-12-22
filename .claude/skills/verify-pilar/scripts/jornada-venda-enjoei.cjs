@@ -41,7 +41,7 @@ const BRL = (valor) => new RegExp(`R\\$\\s${valor.replace(".", "\\.")}`);
     await reg.passo("lista-com-peca", "peça aparece na lista com 1 em estoque, custo R$ 35,90 e Enjoei");
 
     await pagina.getByRole("link", { name: "Painel" }).click();
-    await pagina.getByText("1 peças em estoque").waitFor();
+    await pagina.getByText("1 peça em estoque").waitFor();
     v.afirmar(await pagina.getByRole("main").getByText(BRL("35,90")).isVisible(), "painel soma R$ 35,90");
     await reg.passo("painel-com-peca", "painel mostra R$ 35,90 e 1 peça");
 
