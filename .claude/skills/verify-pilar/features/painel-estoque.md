@@ -30,5 +30,5 @@ Pré-condições:
 ## Gotchas
 
 - O valor usa `toLocaleString("pt-BR")`, que coloca um espaço não separável entre `R$` e o número; compare com regex `/R\$\s35,90/`, não com a string literal.
-- O texto é "1 peças em estoque" mesmo no singular; não é o seletor que está errado.
+- O texto é "1 peça em estoque" no singular e "N peças em estoque" no plural (incluindo 0).
 - O painel não mostra o caixa por canal (bruto, taxas, líquido) previsto no MVP: isso ainda não existe na tela.

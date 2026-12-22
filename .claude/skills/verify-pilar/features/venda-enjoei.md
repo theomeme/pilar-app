@@ -23,7 +23,7 @@ Pré-condições:
 Jornada pronta: `node .claude/skills/verify-pilar/scripts/jornada-venda-enjoei.cjs` cobre `venda-registrar` e `venda-zerar`, com evidências e conferência no banco.
 
 - **Registrar.** Na ficha, `getByLabel("Preço de venda (R$)").fill("89,90")` e clique em `getByRole("button", { name: "Vendi no Enjoei" })`. Aparece "Venda registrada. A peça zerou...".
-- **Estado zerado.** Recarregue: o botão `Vendi no Enjoei` fica desabilitado. Na lista, a peça mostra "Vendida". No painel, o valor cai R$ 35,90.
+- **Estado zerado.** Recarregue: o botão `Vendi no Enjoei` fica desabilitado e o anúncio aparece como "Pausado" na ficha. Na lista, a peça mostra "Vendida". No painel, o valor cai R$ 35,90.
 - **Restam N.** Com quantidade 2, a primeira venda mostra "Venda registrada. Restam 1." e o anúncio continua `ativo`.
 - **Preço inválido.** Preço `abc` mostra "Preço inválido. Use por exemplo 89,90." e nada muda no banco.
 - **Prova no banco.** `consultar(env, "produtos?titulo=eq.<título>&select=id,quantidade,anuncios(id,canal,status)")` deve mostrar `quantidade: 0` e `status: "pausado"`. `consultar(env, "pedidos?anuncio_id=eq.<id>")` deve mostrar exatamente um pedido com `bruto_centavos: 8990`.

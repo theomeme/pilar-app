@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { reais } from "@/lib/dinheiro";
+import { textoPecasEmEstoque } from "@/lib/estoque";
 import { cartao, textoSuave } from "@/components/estilos";
 
 export const metadata = { title: "Painel · Pilar" };
@@ -19,7 +20,7 @@ export default async function PainelPage() {
         <div className={cartao}>
           <p className={textoSuave}>Valor do estoque (custo)</p>
           <p className="mt-1 text-2xl font-semibold">{reais(estoque?.valor_centavos ?? 0)}</p>
-          <p className={textoSuave}>{estoque?.pecas ?? 0} peças em estoque</p>
+          <p className={textoSuave}>{textoPecasEmEstoque(estoque?.pecas ?? 0)}</p>
         </div>
         <div className={cartao}>
           <p className={textoSuave}>Canais conectados</p>
