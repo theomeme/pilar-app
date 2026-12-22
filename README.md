@@ -55,6 +55,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
 ```
 
+Para exercitar a conexão com o Mercado Livre sem chamar a API, acrescente também `ML_MOCK=1` e uma `ML_TOKEN_KEY` com 32 bytes em base64. As demais variáveis do Mercado Livre estão em `.env.example`, sem valor real.
+
 ### 4. Inicie o aplicativo
 
 ```sh

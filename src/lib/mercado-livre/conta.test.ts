@@ -1,0 +1,206 @@
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cifrar, decifrar } from "./cripto";
+import { gravarContaMercadoLivre, obterTokenValido } from "./conta";
+
+type Linha = Record<string, unknown>;
+
+function clienteMemoria(inicial: Linha | null) {
+  let linha = inicial ? { ...inicial } : null;
+  const updates: Linha[] = [];
+
+  const builder: Record<string, unknown> = {};
+  const encadear = () => builder;
+  builder.select = vi.fn(encadear);
+  builder.eq = vi.fn(encadear);
+  builder.maybeSingle = vi.fn(async () => ({ data: linha }));
+  builder.insert = vi.fn(async (dados: Linha) => {
+    linha = { id: "conta-1", ...dados };
+    return { error: null };
+  });
+  builder.update = vi.fn((dados: Linha) => {
+    updates.push(dados);
+    linha = { ...(linha ?? {}), ...dados };
+    return builder;
+  });
+  builder.then = (resolve: (valor: { error: null }) => unknown) =>
+    Promise.resolve({ error: null }).then(resolve);
+
+  return {
+    updates,
+    get linha() {
+      return linha;
+    },
+    client: {
+      from: vi.fn(() => builder),
+    },
+  };
+}
+
+describe("conta do Mercado Livre", () => {
+  beforeEach(() => {
+    process.env.ML_TOKEN_KEY = randomBytes(32).toString("base64");
+    vi.stubEnv("ML_MOCK", "");
+    vi.stubEnv("ML_CLIENT_ID", "cliente-teste");
+    vi.stubEnv("ML_CLIENT_SECRET", "segredo-teste");
+    vi.stubEnv(
+      "ML_REDIRECT_URI",
+      "https://pilar-app.vercel.app/api/integracoes/mercadolivre/callback",
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    delete process.env.ML_TOKEN_KEY;
+  });
+
+  it("grava access e refresh cifrados, nunca em texto puro", async () => {
+    const memoria = clienteMemoria(null);
+
+    await gravarContaMercadoLivre(
+      memoria.client as never,
+      "user-1",
+      {
+        access_token: "acesso-aberto",
+        refresh_token: "refresh-aberto",
+        expires_in: 21600,
+        scope: "read",
+        user_id: 99,
+      },
+      "APELIDO",
+    );
+
+    const gravado = memoria.linha!;
+    expect(gravado.access_token_cifrado).not.toBe("acesso-aberto");
+    expect(gravado.refresh_token_cifrado).not.toBe("refresh-aberto");
+    expect(decifrar(String(gravado.access_token_cifrado))).toBe("acesso-aberto");
+    expect(decifrar(String(gravado.refresh_token_cifrado))).toBe("refresh-aberto");
+    expect(JSON.stringify(gravado)).not.toContain("acesso-aberto");
+    expect(JSON.stringify(gravado)).not.toContain("refresh-aberto");
+  });
+
+  it("na renovação grava o refresh token novo junto com o access token", async () => {
+    const memoria = clienteMemoria({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      access_token_cifrado: cifrar("acesso-velho"),
+      refresh_token_cifrado: cifrar("refresh-velho"),
+      token_expira_em: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          access_token: "acesso-novo",
+          refresh_token: "refresh-novo",
+          expires_in: 21600,
+          scope: "read",
+          user_id: 99,
+        }),
+      ),
+    );
+
+    const resultado = await obterTokenValido(memoria.client as never, "user-1");
+
+    expect(resultado).toEqual({ ok: true, accessToken: "acesso-novo", contaId: "conta-1" });
+    expect(memoria.updates).toHaveLength(1);
+    const update = memoria.updates[0];
+    expect(decifrar(String(update.access_token_cifrado))).toBe("acesso-novo");
+    expect(decifrar(String(update.refresh_token_cifrado))).toBe("refresh-novo");
+    expect(JSON.stringify(update)).not.toContain("acesso-novo");
+    expect(JSON.stringify(update)).not.toContain("refresh-novo");
+  });
+
+  it("não renova se o token ainda vale mais de 5 minutos", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const memoria = clienteMemoria({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      access_token_cifrado: cifrar("acesso-atual"),
+      refresh_token_cifrado: cifrar("refresh-atual"),
+      token_expira_em: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+
+    await expect(obterTokenValido(memoria.client as never, "user-1")).resolves.toEqual({
+      ok: true,
+      accessToken: "acesso-atual",
+      contaId: "conta-1",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("não dispara duas renovações em paralelo para a mesma conta", async () => {
+    let chamadas = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        chamadas += 1;
+        await new Promise((r) => setTimeout(r, 30));
+        return Response.json({
+          access_token: "acesso-novo",
+          refresh_token: "refresh-novo",
+          expires_in: 21600,
+          user_id: 99,
+        });
+      }),
+    );
+    const memoria = clienteMemoria({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      access_token_cifrado: cifrar("acesso-velho"),
+      refresh_token_cifrado: cifrar("refresh-velho"),
+      token_expira_em: new Date(Date.now() + 10_000).toISOString(),
+    });
+
+    const [a, b] = await Promise.all([
+      obterTokenValido(memoria.client as never, "user-1"),
+      obterTokenValido(memoria.client as never, "user-1"),
+    ]);
+
+    expect(chamadas).toBe(1);
+    expect(a).toEqual(b);
+  });
+
+  it("com invalid_grant não apaga a conta e pede para conectar de novo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "invalid_grant" }, { status: 400 })),
+    );
+    const memoria = clienteMemoria({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      access_token_cifrado: cifrar("acesso-velho"),
+      refresh_token_cifrado: cifrar("refresh-velho"),
+      token_expira_em: new Date(Date.now() - 1000).toISOString(),
+    });
+
+    await expect(obterTokenValido(memoria.client as never, "user-1")).resolves.toEqual({
+      ok: false,
+      motivo: "reconectar",
+    });
+    expect(memoria.linha).not.toBeNull();
+    expect(memoria.client.from).not.toHaveBeenCalledWith("delete");
+  });
+
+  it("falha de descriptografia pede reconexão e não devolve o token", async () => {
+    const memoria = clienteMemoria({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      access_token_cifrado: "isto-nao-e-um-token-cifrado",
+      refresh_token_cifrado: "tambem-invalido",
+      token_expira_em: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+
+    const resultado = await obterTokenValido(memoria.client as never, "user-1");
+    expect(resultado).toEqual({ ok: false, motivo: "reconectar" });
+    expect(JSON.stringify(resultado)).not.toContain("isto-nao-e-um-token-cifrado");
+  });
+});

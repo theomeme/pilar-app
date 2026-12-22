@@ -1,58 +1,138 @@
 import { render, screen } from "@testing-library/react";
+import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cifrar } from "@/lib/mercado-livre/cripto";
 
 const createClient = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
   ),
 }));
+vi.mock("./actions", () => ({
+  desconectarMercadoLivre: vi.fn(async () => ({ ok: "Mercado Livre desconectado." })),
+}));
 
-function clienteComEstoque(pecas: number | null) {
+function clientePainel(
+  pecas: number | null,
+  conta: Record<string, unknown> | null = null,
+) {
   return {
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        maybeSingle: vi.fn(async () => ({
-          data: pecas === null ? null : { pecas, valor_centavos: pecas * 3590 },
+    from: vi.fn((tabela: string) => {
+      if (tabela === "valor_estoque") {
+        return {
+          select: vi.fn(() => ({
+            maybeSingle: vi.fn(async () => ({
+              data: pecas === null ? null : { pecas, valor_centavos: pecas * 3590 },
+            })),
+          })),
+        };
+      }
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn(async () => ({ data: conta })),
+          })),
         })),
-      })),
-    })),
+      };
+    }),
   };
+}
+
+async function renderPainel(ml?: string) {
+  const { default: PainelPage } = await import("./page");
+  render(await PainelPage({ searchParams: Promise.resolve(ml ? { ml } : {}) }));
 }
 
 describe("Painel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.ML_TOKEN_KEY = randomBytes(32).toString("base64");
   });
 
   it("mostra 0 peças em estoque quando o vendedor ainda não tem estoque", async () => {
-    createClient.mockResolvedValue(clienteComEstoque(null));
-    const { default: PainelPage } = await import("./page");
-
-    render(await PainelPage());
+    createClient.mockResolvedValue(clientePainel(null));
+    await renderPainel();
 
     expect(screen.getByText("0 peças em estoque")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque (custo)")).toBeInTheDocument();
   });
 
   it("mostra 1 peça em estoque no singular", async () => {
-    createClient.mockResolvedValue(clienteComEstoque(1));
-    const { default: PainelPage } = await import("./page");
-
-    render(await PainelPage());
+    createClient.mockResolvedValue(clientePainel(1));
+    await renderPainel();
 
     expect(screen.getByText("1 peça em estoque")).toBeInTheDocument();
     expect(screen.queryByText("1 peças em estoque")).not.toBeInTheDocument();
   });
 
   it("mostra o plural com várias peças", async () => {
-    createClient.mockResolvedValue(clienteComEstoque(2));
-    const { default: PainelPage } = await import("./page");
-
-    render(await PainelPage());
+    createClient.mockResolvedValue(clientePainel(2));
+    await renderPainel();
 
     expect(screen.getByText("2 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("sem conta mostra o botão de conectar o Mercado Livre", async () => {
+    createClient.mockResolvedValue(clientePainel(0));
+    await renderPainel();
+
+    expect(screen.getByRole("link", { name: "Conectar Mercado Livre" })).toHaveAttribute(
+      "href",
+      "/api/integracoes/mercadolivre/conectar",
+    );
+  });
+
+  it("com conta mostra o apelido e Desconectar, sem tokens no HTML", async () => {
+    const acesso = "token-acesso-secreto-html";
+    const refresh = "token-refresh-secreto-html";
+    const acessoCifrado = cifrar(acesso);
+    const refreshCifrado = cifrar(refresh);
+    createClient.mockResolvedValue(
+      clientePainel(1, {
+        id: "conta-1",
+        apelido: "LOJA_TESTE",
+        access_token_cifrado: acessoCifrado,
+        refresh_token_cifrado: refreshCifrado,
+      }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("Mercado Livre · LOJA_TESTE")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desconectar" })).toBeInTheDocument();
+    const html = document.body.innerHTML;
+    expect(html).not.toContain(acesso);
+    expect(html).not.toContain(refresh);
+    expect(html).not.toContain(acessoCifrado);
+    expect(html).not.toContain(refreshCifrado);
+  });
+
+  it("pede para conectar de novo quando o token não pode ser lido", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(1, {
+        id: "conta-1",
+        apelido: "LOJA_TESTE",
+        access_token_cifrado: "cifrado-invalido",
+        refresh_token_cifrado: "cifrado-invalido",
+      }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("Conecte o Mercado Livre de novo.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
+  });
+
+  it("mostra a mensagem de colaborador", async () => {
+    createClient.mockResolvedValue(clientePainel(0));
+    await renderPainel("operador");
+
+    expect(
+      screen.getByText("Entre com a conta principal do Mercado Livre, não com um colaborador."),
+    ).toBeInTheDocument();
   });
 });
