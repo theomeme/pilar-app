@@ -49,40 +49,48 @@ describe("anúncios do Mercado Livre", () => {
     expect(ANUNCIOS_SIMULADOS).toHaveLength(3);
   });
 
-  it("ignora item com erro no lote e segue os outros", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json([
-          {
-            code: 200,
-            body: {
-              id: "MLB1",
-              title: "Ok",
-              price: 10,
-              available_quantity: 1,
-              status: "active",
-              permalink: "https://ml/1",
-            },
+  it("lê /items/bulk, ignora status_code diferente de 200 e segue os outros", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json([
+        {
+          id: "MLB1",
+          status_code: 200,
+          body: {
+            id: "MLB1",
+            title: "Ok",
+            price: 10,
+            available_quantity: 1,
+            status: "active",
+            permalink: "https://ml/1",
           },
-          { code: 404, body: { error: "not_found" } },
-          {
-            code: 200,
-            body: {
-              id: "MLB2",
-              title: "Também ok",
-              price: 20,
-              available_quantity: 2,
-              status: "paused",
-              permalink: "https://ml/2",
-            },
+        },
+        { id: "MLB404", status_code: 404, body: { error: "not_found" } },
+        {
+          id: "MLB2",
+          status_code: 200,
+          body: {
+            id: "MLB2",
+            title: "Também ok",
+            price: 20,
+            available_quantity: 2,
+            status: "paused",
+            permalink: "https://ml/2",
           },
-        ]),
-      ),
+        },
+      ]),
     );
+    vi.stubGlobal("fetch", fetchMock);
 
     const anuncios = await buscarDetalhesAnuncios(["MLB1", "MLB404", "MLB2"], "token");
     expect(anuncios.map((a) => a.id)).toEqual(["MLB1", "MLB2"]);
+
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    const endereco = new URL(String(url));
+    expect(endereco.origin + endereco.pathname).toBe("https://api.mercadolibre.com/items/bulk");
+    expect(endereco.searchParams.get("ids")).toBe("MLB1,MLB404,MLB2");
+    expect(endereco.searchParams.get("attributes")).toBe(
+      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink",
+    );
   });
 
   it("usa search_type=scan quando o total passa de 1000", async () => {

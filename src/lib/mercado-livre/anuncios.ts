@@ -138,7 +138,7 @@ function itensDoLote(corpo: unknown): AnuncioMl[] {
     if (!entrada || typeof entrada !== "object") continue;
     const item = entrada as Record<string, unknown>;
     // Um item com erro no lote não impede os outros.
-    if (item.code !== 200) continue;
+    if (item.status_code !== 200) continue;
     if (!item.body || typeof item.body !== "object") continue;
     const anuncio = anuncioDeItem(item.body as ItemBruto);
     if (anuncio) anuncios.push(anuncio);
@@ -160,11 +160,11 @@ export async function buscarDetalhesAnuncios(
   const anuncios: AnuncioMl[] = [];
   for (let i = 0; i < ids.length; i += TAMANHO_LOTE_ML) {
     const lote = ids.slice(i, i + TAMANHO_LOTE_ML);
-    const url = new URL(`${URL_API_ML}/items`);
+    const url = new URL(`${URL_API_ML}/items/bulk`);
     url.searchParams.set("ids", lote.join(","));
     url.searchParams.set(
       "attributes",
-      "id,title,price,available_quantity,status,permalink",
+      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink",
     );
     anuncios.push(...itensDoLote(await getMl(url.toString(), accessToken)));
   }
