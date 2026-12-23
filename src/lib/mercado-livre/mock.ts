@@ -25,14 +25,34 @@ export const USUARIO_SIMULADO = {
   nickname: "VENDEDOR_SIMULADO",
 };
 
-/** Anúncios fixos para o PR da importação; a conexão só usa token e usuário. */
+/**
+ * Anúncios fixos do Preview com ML_MOCK=1.
+ * O ativo tem 10 unidades a R$ 100, então essa peça soma R$ 1.000.
+ * O pausado entra no catálogo. O encerrado novo não cria peça.
+ */
 export const ANUNCIOS_SIMULADOS = [
   {
     id: "MLB1001",
     title: "Jaqueta simulada",
-    price: 35.9,
-    available_quantity: 1,
+    price: 100,
+    available_quantity: 10,
     status: "active",
     permalink: "https://produto.mercadolivre.com.br/MLB1001",
+  },
+  {
+    id: "MLB1002",
+    title: "Bolsa pausada simulada",
+    price: 80,
+    available_quantity: 1,
+    status: "paused",
+    permalink: "https://produto.mercadolivre.com.br/MLB1002",
+  },
+  {
+    id: "MLB1003",
+    title: "Camisa encerrada simulada",
+    price: 40,
+    available_quantity: 1,
+    status: "closed",
+    permalink: "https://produto.mercadolivre.com.br/MLB1003",
   },
 ];

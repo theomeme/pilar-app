@@ -85,6 +85,7 @@ describe("conta do Mercado Livre", () => {
       id: "conta-1",
       user_id: "user-1",
       apelido: "APELIDO",
+      id_externo: "99",
       access_token_cifrado: cifrar("acesso-velho"),
       refresh_token_cifrado: cifrar("refresh-velho"),
       token_expira_em: new Date(Date.now() + 60_000).toISOString(),
@@ -105,7 +106,12 @@ describe("conta do Mercado Livre", () => {
 
     const resultado = await obterTokenValido(memoria.client as never, "user-1");
 
-    expect(resultado).toEqual({ ok: true, accessToken: "acesso-novo", contaId: "conta-1" });
+    expect(resultado).toEqual({
+      ok: true,
+      accessToken: "acesso-novo",
+      contaId: "conta-1",
+      idExterno: "99",
+    });
     expect(memoria.updates).toHaveLength(1);
     const update = memoria.updates[0];
     expect(decifrar(String(update.access_token_cifrado))).toBe("acesso-novo");
@@ -121,6 +127,7 @@ describe("conta do Mercado Livre", () => {
       id: "conta-1",
       user_id: "user-1",
       apelido: "APELIDO",
+      id_externo: "99",
       access_token_cifrado: cifrar("acesso-atual"),
       refresh_token_cifrado: cifrar("refresh-atual"),
       token_expira_em: new Date(Date.now() + 30 * 60_000).toISOString(),
@@ -130,6 +137,7 @@ describe("conta do Mercado Livre", () => {
       ok: true,
       accessToken: "acesso-atual",
       contaId: "conta-1",
+      idExterno: "99",
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -153,6 +161,7 @@ describe("conta do Mercado Livre", () => {
       id: "conta-1",
       user_id: "user-1",
       apelido: "APELIDO",
+      id_externo: "99",
       access_token_cifrado: cifrar("acesso-velho"),
       refresh_token_cifrado: cifrar("refresh-velho"),
       token_expira_em: new Date(Date.now() + 10_000).toISOString(),
@@ -176,6 +185,7 @@ describe("conta do Mercado Livre", () => {
       id: "conta-1",
       user_id: "user-1",
       apelido: "APELIDO",
+      id_externo: "99",
       access_token_cifrado: cifrar("acesso-velho"),
       refresh_token_cifrado: cifrar("refresh-velho"),
       token_expira_em: new Date(Date.now() - 1000).toISOString(),
@@ -194,6 +204,7 @@ describe("conta do Mercado Livre", () => {
       id: "conta-1",
       user_id: "user-1",
       apelido: "APELIDO",
+      id_externo: "99",
       access_token_cifrado: "isto-nao-e-um-token-cifrado",
       refresh_token_cifrado: "tambem-invalido",
       token_expira_em: new Date(Date.now() + 30 * 60_000).toISOString(),

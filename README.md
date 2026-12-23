@@ -11,9 +11,10 @@ O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do 
 | Acesso | Login por link enviado ao e-mail do vendedor |
 | Catálogo | Cadastro, edição e exclusão de peças com título, SKU, quantidade e custo unitário |
 | Enjoei | Vínculo com o anúncio e registro manual da venda |
-| Painel | Quantidade de peças e valor total do estoque a preço de custo |
+| Painel | Quantidade de peças e valor total do estoque a preço de venda |
+| Mercado Livre | Conexão da conta e importação dos anúncios |
 
-**Em desenvolvimento** · Conexões com Mercado Livre e Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
+**Em desenvolvimento** · Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
 
 ## Como uma venda altera o estoque
 
@@ -42,6 +43,8 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 1. [0001_init.sql](supabase/migrations/0001_init.sql) cria as tabelas, as políticas de acesso por vendedor e a visão `valor_estoque`.
 2. [0002_venda_manual.sql](supabase/migrations/0002_venda_manual.sql) cria a função que registra a venda e atualiza o saldo.
 3. [0003_hardening_venda_manual.sql](supabase/migrations/0003_hardening_venda_manual.sql) reforça essa função: sessão obrigatória, valores não negativos e filtro pelo vendedor.
+4. [0004_mercado_livre.sql](supabase/migrations/0004_mercado_livre.sql) prepara a conexão da conta do Mercado Livre.
+5. [0005_valor_estoque_preco_venda.sql](supabase/migrations/0005_valor_estoque_preco_venda.sql) grava a importação atômica e passa o valor do estoque para preço de venda × quantidade.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 
@@ -63,7 +66,7 @@ Para exercitar a conexão com o Mercado Livre sem chamar a API, acrescente tamb�
 npm run dev
 ```
 
-Abra [localhost:3000](http://localhost:3000) e solicite o link de acesso. Para conferir o fluxo, cadastre uma peça com uma unidade, custo de R$ 35,90 e um link do Enjoei. Registre a venda na ficha da peça. O painel deve exibir uma unidade a menos e uma redução de R$ 35,90 no custo total do estoque.
+Abra [localhost:3000](http://localhost:3000) e solicite o link de acesso. Para conferir o fluxo, cadastre uma peça com uma unidade, custo de R$ 35,90 e um link do Enjoei. Registre a venda na ficha da peça. O painel deve exibir uma unidade a menos. Sem preço de venda, essa peça fica de fora do total.
 
 ## Comandos
 

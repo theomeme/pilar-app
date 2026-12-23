@@ -10,13 +10,14 @@ export type ContaMercadoLivre = {
   id: string;
   user_id: string;
   apelido: string | null;
+  id_externo: string | null;
   access_token_cifrado: string | null;
   refresh_token_cifrado: string | null;
   token_expira_em: string | null;
 };
 
 export type TokenValido =
-  | { ok: true; accessToken: string; contaId: string }
+  | { ok: true; accessToken: string; contaId: string; idExterno: string }
   | { ok: false; motivo: "ausente" | "reconectar" };
 
 const renovacoes = new Map<string, Promise<TokenValido>>();
@@ -64,7 +65,9 @@ export async function gravarContaMercadoLivre(
 async function lerConta(supabase: Cliente, userId: string): Promise<ContaMercadoLivre | null> {
   const { data } = await supabase
     .from("contas_canal")
-    .select("id, user_id, apelido, access_token_cifrado, refresh_token_cifrado, token_expira_em")
+    .select(
+      "id, user_id, apelido, id_externo, access_token_cifrado, refresh_token_cifrado, token_expira_em",
+    )
     .eq("user_id", userId)
     .eq("canal", "mercado_livre")
     .maybeSingle();
@@ -95,8 +98,14 @@ function tokenDaConta(conta: ContaMercadoLivre): TokenValido {
   if (!conta.access_token_cifrado || !conta.refresh_token_cifrado) {
     return { ok: false, motivo: "reconectar" };
   }
+  if (!conta.id_externo) return { ok: false, motivo: "reconectar" };
   try {
-    return { ok: true, accessToken: decifrar(conta.access_token_cifrado), contaId: conta.id };
+    return {
+      ok: true,
+      accessToken: decifrar(conta.access_token_cifrado),
+      contaId: conta.id,
+      idExterno: conta.id_externo,
+    };
   } catch (erro) {
     if (erro instanceof ErroCripto) return { ok: false, motivo: "reconectar" };
     throw erro;
@@ -116,7 +125,13 @@ async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre): Promis
   try {
     const tokens = await renovarTokens(refresh);
     await gravarTokensRenovados(supabase, conta, tokens);
-    return { ok: true, accessToken: tokens.access_token, contaId: conta.id };
+    if (!conta.id_externo) return { ok: false, motivo: "reconectar" };
+    return {
+      ok: true,
+      accessToken: tokens.access_token,
+      contaId: conta.id,
+      idExterno: conta.id_externo,
+    };
   } catch (erro) {
     if (erro instanceof ErroMercadoLivre && erro.codigo === "invalid_grant") {
       // Outra renovação pode ter gravado tokens novos; o refresh antigo deixa de valer.

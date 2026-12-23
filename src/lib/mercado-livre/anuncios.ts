@@ -1,0 +1,181 @@
+import type { StatusAnuncio } from "@/lib/anuncio";
+import { ANUNCIOS_SIMULADOS } from "./mock";
+import { ErroMercadoLivre, modoSimulado } from "./oauth";
+
+export const URL_API_ML = "https://api.mercadolibre.com";
+export const TAMANHO_LOTE_ML = 20;
+export const LIMITE_BUSCA_ML = 100;
+export const LIMITE_OFFSET_ML = 1000;
+
+export type AnuncioMl = {
+  id: string;
+  titulo: string;
+  precoCentavos: number | null;
+  quantidade: number;
+  status: StatusAnuncio;
+  url: string | null;
+};
+
+type ItemBruto = {
+  id?: unknown;
+  title?: unknown;
+  price?: unknown;
+  available_quantity?: unknown;
+  status?: unknown;
+  permalink?: unknown;
+};
+
+/** Preço do Mercado Livre chega em reais. Não use paraCentavos(): o ponto não é milhar. */
+export function precoMlParaCentavos(preco: unknown): number | null {
+  if (typeof preco !== "number" || !Number.isFinite(preco) || preco < 0) return null;
+  return Math.round(preco * 100);
+}
+
+export function statusMl(status: unknown): StatusAnuncio {
+  if (status === "active") return "ativo";
+  if (status === "paused") return "pausado";
+  return "encerrado";
+}
+
+function quantidadeMl(valor: unknown): number {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0) return 0;
+  return Math.trunc(valor);
+}
+
+export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
+  if (typeof item.id !== "string" || !item.id) return null;
+  const titulo = typeof item.title === "string" ? item.title.trim() : "";
+  if (!titulo) return null;
+  return {
+    id: item.id,
+    titulo,
+    precoCentavos: precoMlParaCentavos(item.price),
+    quantidade: quantidadeMl(item.available_quantity),
+    status: statusMl(item.status),
+    url: typeof item.permalink === "string" && item.permalink ? item.permalink : null,
+  };
+}
+
+async function lerJson(resposta: Response): Promise<unknown> {
+  try {
+    return await resposta.json();
+  } catch {
+    return null;
+  }
+}
+
+async function getMl(url: string, accessToken: string): Promise<unknown> {
+  const resposta = await fetch(url, {
+    headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+  });
+  const json = await lerJson(resposta);
+  if (!resposta.ok) throw new ErroMercadoLivre("falha");
+  return json;
+}
+
+function idsDe(corpo: unknown): { ids: string[]; total: number; scrollId: string | null } {
+  if (!corpo || typeof corpo !== "object") throw new ErroMercadoLivre("falha");
+  const dados = corpo as Record<string, unknown>;
+  const results = Array.isArray(dados.results) ? dados.results : [];
+  const ids = results.filter((id): id is string => typeof id === "string" && id.length > 0);
+  const paging =
+    dados.paging && typeof dados.paging === "object"
+      ? (dados.paging as Record<string, unknown>)
+      : {};
+  const total = typeof paging.total === "number" ? paging.total : ids.length;
+  const scrollId = typeof dados.scroll_id === "string" && dados.scroll_id ? dados.scroll_id : null;
+  return { ids, total, scrollId };
+}
+
+async function listarIdsPorOffset(idExterno: string, accessToken: string): Promise<string[]> {
+  const ids: string[] = [];
+  let offset = 0;
+  let total = Infinity;
+
+  while (offset < total && offset < LIMITE_OFFSET_ML) {
+    const url = new URL(`${URL_API_ML}/users/${encodeURIComponent(idExterno)}/items/search`);
+    url.searchParams.set("limit", String(LIMITE_BUSCA_ML));
+    url.searchParams.set("offset", String(offset));
+    const pagina = idsDe(await getMl(url.toString(), accessToken));
+    total = pagina.total;
+    if (total > LIMITE_OFFSET_ML) return listarIdsPorScan(idExterno, accessToken);
+    ids.push(...pagina.ids);
+    if (pagina.ids.length === 0) break;
+    offset += pagina.ids.length;
+  }
+
+  return ids;
+}
+
+async function listarIdsPorScan(idExterno: string, accessToken: string): Promise<string[]> {
+  const ids: string[] = [];
+  let scrollId: string | null = null;
+  let primeira = true;
+
+  while (primeira || scrollId) {
+    const url = new URL(`${URL_API_ML}/users/${encodeURIComponent(idExterno)}/items/search`);
+    url.searchParams.set("search_type", "scan");
+    if (scrollId) url.searchParams.set("scroll_id", scrollId);
+    const pagina = idsDe(await getMl(url.toString(), accessToken));
+    ids.push(...pagina.ids);
+    scrollId = pagina.scrollId;
+    primeira = false;
+    if (!scrollId) break;
+  }
+
+  return ids;
+}
+
+export async function listarIdsAnuncios(idExterno: string, accessToken: string): Promise<string[]> {
+  if (modoSimulado()) return ANUNCIOS_SIMULADOS.map((anuncio) => anuncio.id);
+  return listarIdsPorOffset(idExterno, accessToken);
+}
+
+function itensDoLote(corpo: unknown): AnuncioMl[] {
+  if (!Array.isArray(corpo)) throw new ErroMercadoLivre("falha");
+  const anuncios: AnuncioMl[] = [];
+  for (const entrada of corpo) {
+    if (!entrada || typeof entrada !== "object") continue;
+    const item = entrada as Record<string, unknown>;
+    // Um item com erro no lote não impede os outros.
+    if (item.status_code !== 200) continue;
+    if (!item.body || typeof item.body !== "object") continue;
+    const anuncio = anuncioDeItem(item.body as ItemBruto);
+    if (anuncio) anuncios.push(anuncio);
+  }
+  return anuncios;
+}
+
+export async function buscarDetalhesAnuncios(
+  ids: string[],
+  accessToken: string,
+): Promise<AnuncioMl[]> {
+  if (modoSimulado()) {
+    const pedidos = new Set(ids);
+    return ANUNCIOS_SIMULADOS.filter((anuncio) => pedidos.has(anuncio.id))
+      .map((anuncio) => anuncioDeItem(anuncio))
+      .filter((anuncio): anuncio is AnuncioMl => anuncio !== null);
+  }
+
+  const anuncios: AnuncioMl[] = [];
+  for (let i = 0; i < ids.length; i += TAMANHO_LOTE_ML) {
+    const lote = ids.slice(i, i + TAMANHO_LOTE_ML);
+    const url = new URL(`${URL_API_ML}/items/bulk`);
+    url.searchParams.set("ids", lote.join(","));
+    url.searchParams.set(
+      "attributes",
+      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink",
+    );
+    anuncios.push(...itensDoLote(await getMl(url.toString(), accessToken)));
+  }
+  return anuncios;
+}
+
+export async function buscarAnunciosDoVendedor(
+  idExterno: string,
+  accessToken: string,
+): Promise<AnuncioMl[]> {
+  const ids = await listarIdsAnuncios(idExterno, accessToken);
+  if (ids.length === 0) return [];
+  return buscarDetalhesAnuncios(ids, accessToken);
+}

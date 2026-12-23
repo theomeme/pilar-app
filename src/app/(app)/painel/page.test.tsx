@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reais } from "@/lib/dinheiro";
 import { cifrar } from "@/lib/mercado-livre/cripto";
 
 const createClient = vi.fn();
@@ -16,11 +17,13 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("./actions", () => ({
   desconectarMercadoLivre: vi.fn(async () => ({ ok: "Mercado Livre desconectado." })),
+  importarAnuncios: vi.fn(async () => ({ ok: "2 anúncios entraram e 0 foram atualizados." })),
 }));
 
 function clientePainel(
   pecas: number | null,
   conta: Record<string, unknown> | null = null,
+  estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number },
 ) {
   return {
     from: vi.fn((tabela: string) => {
@@ -28,7 +31,11 @@ function clientePainel(
         return {
           select: vi.fn(() => ({
             maybeSingle: vi.fn(async () => ({
-              data: pecas === null ? null : { pecas, valor_centavos: pecas * 3590 },
+              data:
+                estoque ??
+                (pecas === null
+                  ? null
+                  : { pecas, valor_centavos: pecas * 3590, pecas_sem_preco: 0 }),
             })),
           })),
         };
@@ -60,7 +67,7 @@ describe("Painel", () => {
     await renderPainel();
 
     expect(screen.getByText("0 peças em estoque")).toBeInTheDocument();
-    expect(screen.getByText("Valor do estoque (custo)")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
   });
 
   it("mostra 1 peça em estoque no singular", async () => {
@@ -78,6 +85,28 @@ describe("Painel", () => {
     expect(screen.getByText("2 peças em estoque")).toBeInTheDocument();
   });
 
+  it("peça com 10 unidades e anúncio a R$ 100 soma R$ 1.000", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(10, null, { pecas: 10, valor_centavos: 10 * 10000, pecas_sem_preco: 0 }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
+    expect(
+      screen.getByText((_, elemento) => elemento?.textContent === reais(100000)),
+    ).toBeInTheDocument();
+    expect(screen.getByText("10 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("diz quantas peças sem preço de venda ficaram de fora do total", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, { pecas: 2, valor_centavos: 10000, pecas_sem_preco: 1 }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("1 peça ficou de fora do total.")).toBeInTheDocument();
+  });
+
   it("sem conta mostra o botão de conectar o Mercado Livre", async () => {
     createClient.mockResolvedValue(clientePainel(0));
     await renderPainel();
@@ -89,6 +118,7 @@ describe("Painel", () => {
     expect(screen.getByRole("link", { name: "Cadastre suas peças" })).toHaveAttribute(
       "data-next-link",
     );
+    expect(screen.queryByRole("button", { name: "Importar anúncios" })).not.toBeInTheDocument();
   });
 
   it("o botão de conectar é uma âncora comum, não um Link do Next.js", async () => {
@@ -100,7 +130,7 @@ describe("Painel", () => {
     expect(conectar).not.toHaveAttribute("data-next-link");
   });
 
-  it("com conta mostra o apelido e Desconectar, sem tokens no HTML", async () => {
+  it("com conta mostra o apelido, Importar anúncios e Desconectar, sem tokens no HTML", async () => {
     const acesso = "token-acesso-secreto-html";
     const refresh = "token-refresh-secreto-html";
     const acessoCifrado = cifrar(acesso);
@@ -116,6 +146,7 @@ describe("Painel", () => {
     await renderPainel();
 
     expect(screen.getByText("Mercado Livre · LOJA_TESTE")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importar anúncios" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Desconectar" })).toBeInTheDocument();
     const html = document.body.innerHTML;
     expect(html).not.toContain(acesso);
