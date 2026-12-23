@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { botaoPerigo, botaoSecundario, cartao } from "./estilos";
+import { IconeLixeira } from "./icones";
 
 export function ExcluirPeca({
   action,
@@ -57,13 +58,14 @@ export function ExcluirPeca({
   }, [aberto]);
 
   return (
-    <div className="mt-8">
+    <div>
       <button
         ref={gatilhoRef}
         type="button"
-        className="text-sm text-erro underline"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-erro hover:underline"
         onClick={() => setAberto(true)}
       >
+        <IconeLixeira className="size-4" />
         Excluir peça
       </button>
 

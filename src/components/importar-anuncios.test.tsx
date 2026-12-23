@@ -8,6 +8,8 @@ describe("ImportarAnuncios", () => {
     render(<ImportarAnuncios action={action} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Importar anúncios" }));
+    expect(screen.getByRole("dialog", { name: "Importar anúncios" })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Importar anúncios" }).at(-1)!);
 
     await waitFor(() => {
       expect(screen.getByText("2 anúncios entraram e 0 foram atualizados.")).toBeInTheDocument();
@@ -22,6 +24,7 @@ describe("ImportarAnuncios", () => {
     render(<ImportarAnuncios action={action} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Importar anúncios" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Importar anúncios" }).at(-1)!);
 
     await waitFor(() => {
       expect(

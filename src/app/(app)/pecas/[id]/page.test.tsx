@@ -15,6 +15,9 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+vi.mock("next/image", () => ({
+  default: ({ alt }: { alt: string }) => <span>{alt}</span>,
+}));
 vi.mock("../actions", () => ({
   atualizarPeca: vi.fn(async () => undefined),
   excluirPeca: (id: string) => excluirPeca(id),
