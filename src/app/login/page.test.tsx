@@ -1,0 +1,84 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MENSAGEM_FALHA_ENVIO,
+  MENSAGEM_LIMITE_HORA,
+  MENSAGEM_LINK_EXPIRADO,
+  MENSAGEM_OUTRO_NAVEGADOR,
+} from "@/lib/login";
+
+const cookieStore = {
+  get: vi.fn(),
+};
+
+vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
+vi.mock("./actions", () => ({
+  enviarLink: vi.fn(async () => undefined),
+  usarOutroEmail: vi.fn(async () => undefined),
+}));
+
+async function renderLogin(params: { enviado?: string; erro?: string } = {}) {
+  const { default: LoginPage } = await import("./page");
+  render(await LoginPage({ searchParams: Promise.resolve(params) }));
+}
+
+describe("Login", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cookieStore.get.mockReturnValue(undefined);
+  });
+
+  it("mostra o formulário para pedir o link", async () => {
+    await renderLogin();
+
+    expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receber link de acesso" })).toBeEnabled();
+  });
+
+  it("mostra o e-mail na confirmação e as ações de reenvio", async () => {
+    cookieStore.get.mockImplementation((nome: string) => {
+      if (nome === "pilar_email_login") return { value: "vendedor@pilar.test" };
+      if (nome === "pilar_login_reenvio_em") return { value: String(Date.now()) };
+      return undefined;
+    });
+
+    await renderLogin({ enviado: "1" });
+
+    expect(
+      screen.getByText(
+        "Enviamos um link de acesso para vendedor@pilar.test. Abra o e-mail neste mesmo navegador.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reenviar link/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Usar outro e-mail" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("E-mail")).not.toBeInTheDocument();
+  });
+
+  it("mostra o limite por hora em português", async () => {
+    await renderLogin({ erro: "limite" });
+    expect(screen.getByText(MENSAGEM_LIMITE_HORA)).toBeInTheDocument();
+    expect(screen.queryByText(/rate limit/i)).not.toBeInTheDocument();
+  });
+
+  it("mostra a falha genérica de envio", async () => {
+    await renderLogin({ erro: "envio" });
+    expect(screen.getByText(MENSAGEM_FALHA_ENVIO)).toBeInTheDocument();
+  });
+
+  it("mostra o aviso de mesmo navegador quando o callback falha por PKCE", async () => {
+    await renderLogin({ erro: "navegador" });
+    expect(screen.getByText(MENSAGEM_OUTRO_NAVEGADOR)).toBeInTheDocument();
+    expect(screen.queryByText(MENSAGEM_FALHA_ENVIO)).not.toBeInTheDocument();
+  });
+
+  it("mostra o aviso de link expirado ou já usado", async () => {
+    await renderLogin({ erro: "link" });
+    expect(screen.getByText(MENSAGEM_LINK_EXPIRADO)).toBeInTheDocument();
+  });
+
+  it("não ecoa código técnico vindo da URL", async () => {
+    await renderLogin({ erro: "over_email_send_rate_limit" });
+    expect(screen.getByText(MENSAGEM_FALHA_ENVIO)).toBeInTheDocument();
+    expect(screen.queryByText(/over_email_send_rate_limit/)).not.toBeInTheDocument();
+  });
+});
