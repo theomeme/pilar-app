@@ -1,46 +1,44 @@
 @import "tailwindcss";
 
-/* Papéis de cor da landing page do Pilar. Cada papel já troca sozinho no tema escuro. */
 :root {
-  --fundo: #fbfbff;
-  --nevoa: #eeeffb;
-  --superficie: #ffffff;
-  --tinta: #20234d;
-  --suave: #5a5e80;
-  --destaque: #5557a8;
-  --borda: #cfd1eb;
-  --contorno: #7d81a8;
-  --primaria: #242653;
-  --primaria-ativa: #484a8b;
-  --sobre-primaria: #ffffff;
-  --painel: #262951;
+  --fundo: #f5f8fa;
+  --nevoa: #eaf0f5;
+  --superficie: #fff;
+  --tinta: #161613;
+  --suave: #535350;
+  --destaque: #084777;
+  --borda: #dfe5ea;
+  --contorno: #bec6cd;
+  --primaria: #1b3962;
+  --primaria-ativa: #264c7a;
+  --sobre-primaria: #fff;
+  --painel: #15254a;
   --sucesso: #186249;
   --sucesso-fundo: #e0f3ea;
-  --aviso: #6f4a06;
-  --aviso-fundo: #fbeed2;
-  --erro: #9b2d42;
+  --aviso: #865711;
+  --aviso-fundo: #fbefda;
+  --erro: #a5253d;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #101128;
-    --nevoa: #2b2e57;
-    --superficie: #1b1d3d;
-    --tinta: #f2f1ff;
-    --suave: #b1b6dc;
-    --destaque: #b6b6ff;
-    --borda: #393e69;
-    --contorno: #7f85b8;
-    --primaria: #d1d2ff;
-    --primaria-ativa: #e9eaff;
-    --sobre-primaria: #1e2144;
-    --painel: #2b2e5e;
-    --sucesso: #93e7c4;
-    --sucesso-fundo: #173a3b;
-    --aviso: #f5d08a;
-    --aviso-fundo: #3d3222;
-    --erro: #ffb1bf;
+    --fundo: #101923;
+    --nevoa: #223143;
+    --superficie: #182432;
+    --tinta: #f2f6fa;
+    --suave: #b9c4d0;
+    --destaque: #bddbfb;
+    --borda: #334357;
+    --contorno: #63738a;
+    --primaria: #c3dcf6;
+    --primaria-ativa: #e0efff;
+    --sobre-primaria: #15254a;
+    --sucesso: #a1e3c8;
+    --sucesso-fundo: #204338;
+    --aviso: #f5ce8b;
+    --aviso-fundo: #47371e;
+    --erro: #ffabb8;
   }
 }
 
@@ -62,8 +60,7 @@
   --color-aviso: var(--aviso);
   --color-aviso-fundo: var(--aviso-fundo);
   --color-erro: var(--erro);
-  --font-sans: var(--font-plex);
-  --font-titulo: var(--font-newsreader);
+  --font-sans: var(--font-open-sans);
 }
 
 @layer base {
@@ -72,12 +69,71 @@
     color: var(--tinta);
   }
 
-  button:not(:disabled) {
+  button:not(:disabled), summary, select {
     cursor: pointer;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
   }
 
   :focus-visible {
     outline: 2px solid var(--destaque);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .largura-app {
+    width: min(100% - 32px, 1248px);
+    margin-inline: auto;
+  }
+
+  .campo-contornado {
+    position: relative;
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--contorno);
+    border-radius: 5px;
+    background: var(--superficie);
+  }
+
+  .campo-contornado:focus-within {
+    border-color: var(--destaque);
+    box-shadow: 0 0 0 1px var(--destaque);
+  }
+
+  .campo-contornado > span:first-child {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    z-index: 1;
+    transform: translateY(-50%);
+    padding-inline: 4px;
+    background: var(--superficie);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .campo-contornado input {
+    width: 100%;
+    min-width: 0;
+    height: 56px;
+    padding-inline: 14px;
+    font-size: 14px;
+    outline: none;
+  }
+
+  .campo-contornado input[type="number"] {
+    appearance: textfield;
+  }
+
+  .campo-contornado input::-webkit-inner-spin-button,
+  .campo-contornado input::-webkit-outer-spin-button {
+    appearance: none;
   }
 }

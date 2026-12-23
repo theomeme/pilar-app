@@ -15,8 +15,8 @@ export function Arcos({ className }: { className?: string }) {
 
 export function Marca() {
   return (
-    <span className="inline-flex items-center gap-2 font-titulo text-3xl leading-none font-medium tracking-tight">
-      <Arcos className="h-7 w-auto" />
+    <span className="inline-flex items-center gap-2.5 text-[28px] leading-none font-bold tracking-tight md:text-[34px]">
+      <Arcos className="h-[29px] w-auto md:h-9" />
       Pilar
     </span>
   );

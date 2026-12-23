@@ -75,6 +75,8 @@ export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> 
     return { erro: "A peça foi salva, mas o link do Enjoei não." };
 
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   redirect("/pecas");
 }
 
@@ -101,6 +103,8 @@ export async function atualizarPeca(id: string, _: Estado, formData: FormData): 
     return { erro: "As alterações foram salvas, mas o link do Enjoei não." };
 
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   revalidatePath(`/pecas/${id}`);
   return { ok: "Alterações salvas." };
 }
@@ -114,6 +118,8 @@ export async function excluirPeca(id: string) {
 
   await supabase.from("produtos").delete().eq("id", id).eq("user_id", user.id);
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   redirect("/pecas");
 }
 
@@ -141,12 +147,13 @@ export async function venderNoEnjoei(id: string, _: Estado, formData: FormData):
   }
 
   revalidatePath("/pecas");
-  revalidatePath(`/pecas/${id}`);
   revalidatePath("/painel");
+  revalidatePath("/canais");
+  revalidatePath(`/pecas/${id}`);
   return {
     ok:
       restante === 0
-        ? "Venda registrada. A peça zerou e os anúncios nos outros canais vão ser pausados."
+        ? "Venda registrada. Era a última unidade."
         : `Venda registrada. Restam ${restante}.`,
   };
 }

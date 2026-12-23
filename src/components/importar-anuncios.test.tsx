@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ImportarAnuncios } from "./importar-anuncios";
 
@@ -8,6 +8,9 @@ describe("ImportarAnuncios", () => {
     render(<ImportarAnuncios action={action} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Importar anúncios" }));
+    const dialogo = screen.getByRole("dialog", { name: "Importar anúncios" });
+    expect(action).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Importar anúncios" }));
 
     await waitFor(() => {
       expect(screen.getByText("2 anúncios entraram e 0 foram atualizados.")).toBeInTheDocument();
@@ -22,6 +25,9 @@ describe("ImportarAnuncios", () => {
     render(<ImportarAnuncios action={action} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Importar anúncios" }));
+    const dialogo = screen.getByRole("dialog", { name: "Importar anúncios" });
+    expect(action).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Importar anúncios" }));
 
     await waitFor(() => {
       expect(
