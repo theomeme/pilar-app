@@ -1,14 +1,18 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { botao } from "./estilos";
+import { botao } from "@/components/estilos";
 
-export function BotaoLinkAcesso() {
+export function BotaoEnviarLink({
+  rotulo = "Receber link de acesso",
+}: {
+  rotulo?: string;
+}) {
   const { pending } = useFormStatus();
 
   return (
     <button type="submit" disabled={pending} className={`${botao} w-full`}>
-      {pending ? "Enviando..." : "Receber link de acesso"}
+      {pending ? "Enviando..." : rotulo}
     </button>
   );
 }

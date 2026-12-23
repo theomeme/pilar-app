@@ -1,10 +1,18 @@
+import { cookies } from "next/headers";
 import Image from "next/image";
-import Link from "next/link";
 import arco from "@/assets/arco.jpg";
-import { BotaoLinkAcesso } from "@/components/botao-link-acesso";
 import { campo, titulo } from "@/components/estilos";
 import { Marca } from "@/components/marca";
-import { enviarLink } from "./actions";
+import {
+  COOKIE_EMAIL_LOGIN,
+  COOKIE_REENVIO_LOGIN,
+  emailDoCookie,
+  mensagemErroLogin,
+  segundosParaReenvio,
+} from "@/lib/login";
+import { enviarLink, usarOutroEmail } from "./actions";
+import { BotaoEnviarLink } from "./botao-enviar";
+import { ConfirmacaoLogin } from "./confirmacao-login";
 
 export const metadata = { title: "Entrar · Pilar" };
 
@@ -14,6 +22,11 @@ export default async function LoginPage({
   searchParams: Promise<{ enviado?: string; erro?: string }>;
 }) {
   const { enviado, erro } = await searchParams;
+  const cookieStore = await cookies();
+  const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
+  const enviadoEm = Number(cookieStore.get(COOKIE_REENVIO_LOGIN)?.value ?? 0);
+  const mostrarConfirmacao = enviado === "1" && Boolean(email);
+  const mensagemErro = mostrarConfirmacao ? null : mensagemErroLogin(erro);
 
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(28rem,2fr)_3fr]">
@@ -32,20 +45,15 @@ export default async function LoginPage({
           <Marca />
         </div>
         <div className="mx-auto w-full max-w-[23rem] py-10 lg:my-auto">
-          {enviado ? (
+          {mostrarConfirmacao ? (
             <>
               <h1 className={titulo}>Confira seu e-mail</h1>
-              <p role="status" className="mt-4 text-suave">
-                Enviamos um link de acesso para o seu e-mail. Abra-o neste mesmo navegador para
-                entrar.
-              </p>
-              <p className="mt-8 border-t border-borda pt-6 text-sm text-suave">
-                Não chegou? Veja a caixa de spam ou{" "}
-                <Link href="/login" className="font-medium text-destaque underline">
-                  peça outro link
-                </Link>
-                .
-              </p>
+              <ConfirmacaoLogin
+                email={email}
+                segundosIniciais={segundosParaReenvio(enviadoEm)}
+                reenviar={enviarLink}
+                usarOutroEmail={usarOutroEmail}
+              />
             </>
           ) : (
             <>
@@ -62,20 +70,18 @@ export default async function LoginPage({
                   required
                   autoComplete="email"
                   placeholder="voce@exemplo.com"
-                  aria-describedby={erro ? "email-erro email-ajuda" : "email-ajuda"}
+                  aria-describedby={mensagemErro ? "email-erro email-ajuda" : "email-ajuda"}
                   className={`mt-2 ${campo}`}
                 />
-                {erro && (
+                {mensagemErro && (
                   <p id="email-erro" role="alert" className="mt-2 text-sm text-erro">
-                    {erro === "email"
-                      ? "Informe um e-mail."
-                      : "Não foi possível enviar o link. Tente de novo."}
+                    {mensagemErro}
                   </p>
                 )}
                 <p id="email-ajuda" className="mt-2 mb-6 text-sm text-suave">
                   Você entra pelo link que enviamos, sem senha.
                 </p>
-                <BotaoLinkAcesso />
+                <BotaoEnviarLink />
               </form>
             </>
           )}
