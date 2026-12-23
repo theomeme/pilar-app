@@ -79,7 +79,7 @@ async function entrar(pagina, env, email) {
   await pagina.goto(`${env.APP_URL}/login`);
   await pagina.getByLabel("E-mail").fill(email);
   await pagina.getByRole("button", { name: "Receber link de acesso" }).click();
-  await pagina.getByText("Enviamos um link de acesso para o seu e-mail.").waitFor();
+  await pagina.getByText("Enviamos um link de acesso para").waitFor();
 
   let link;
   for (let i = 0; i < 30 && !link; i++) {
