@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { importarAnunciosMercadoLivre } from "@/lib/mercado-livre/importacao";
 
 export type EstadoCanal = { erro?: string; ok?: string } | undefined;
 
@@ -23,4 +24,19 @@ export async function desconectarMercadoLivre(): Promise<EstadoCanal> {
 
   revalidatePath("/painel");
   return { ok: "Mercado Livre desconectado." };
+}
+
+export async function importarAnuncios(): Promise<EstadoCanal> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const resultado = await importarAnunciosMercadoLivre(supabase, user.id);
+  if (!resultado.ok) return { erro: resultado.erro };
+
+  revalidatePath("/painel");
+  revalidatePath("/pecas");
+  return { ok: resultado.mensagem };
 }
