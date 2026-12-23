@@ -65,10 +65,17 @@ describe("Login", () => {
     expect(screen.getByText(MENSAGEM_FALHA_ENVIO)).toBeInTheDocument();
   });
 
-  it("mostra o aviso de mesmo navegador quando o callback falha por PKCE", async () => {
+  it("mostra o aviso de outro navegador e o formulário para pedir um novo link", async () => {
     await renderLogin({ erro: "navegador" });
+    expect(
+      screen.getByText(
+        "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(MENSAGEM_OUTRO_NAVEGADOR)).toBeInTheDocument();
     expect(screen.queryByText(MENSAGEM_FALHA_ENVIO)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receber link de acesso" })).toBeEnabled();
   });
 
   it("mostra o aviso de link expirado ou já usado", async () => {
