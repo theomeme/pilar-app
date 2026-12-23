@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { reais } from "@/lib/dinheiro";
-import { botao, cartao, textoSuave } from "@/components/estilos";
+import { botao, cartao, selo, textoSuave, titulo } from "@/components/estilos";
 
 export const metadata = { title: "Peças · Pilar" };
 
@@ -15,7 +15,7 @@ export default async function PecasPage() {
   return (
     <>
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Peças</h1>
+        <h1 className={titulo}>Peças</h1>
         <Link href="/pecas/nova" className={botao}>
           Nova peça
         </Link>
@@ -30,12 +30,12 @@ export default async function PecasPage() {
           </p>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        <ul className="mt-6 divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie">
           {pecas.map((p) => (
             <li key={p.id}>
               <Link
                 href={`/pecas/${p.id}`}
-                className="flex items-center gap-4 p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                className="flex items-center gap-4 p-4 hover:bg-nevoa focus-visible:-outline-offset-2"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{p.titulo}</p>
@@ -44,13 +44,7 @@ export default async function PecasPage() {
                     {p.anuncios?.some((a) => a.canal === "enjoei") ? " · Enjoei" : ""}
                   </p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-sm ${
-                    p.quantidade > 0
-                      ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-                      : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
-                  }`}
-                >
+                <span className={p.quantidade > 0 ? selo.sucesso : selo.neutro}>
                   {p.quantidade > 0 ? `${p.quantidade} em estoque` : "Vendida"}
                 </span>
               </Link>

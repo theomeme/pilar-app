@@ -33,8 +33,8 @@ export function ConfirmacaoLogin({
   const podeReenviar = restante <= 0;
 
   return (
-    <div className="mt-8 flex flex-col gap-3">
-      <p className="rounded-md bg-emerald-50 p-4 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+    <div className="mt-4 flex flex-col gap-3">
+      <p role="status" className="mb-5 break-words text-suave">
         {mensagemLinkEnviado(email)}
       </p>
       <form action={reenviar} className="flex flex-col gap-3">
@@ -42,7 +42,7 @@ export function ConfirmacaoLogin({
         {podeReenviar ? (
           <BotaoEnviarLink rotulo="Reenviar link" />
         ) : (
-          <button type="submit" disabled className={`${botao} disabled:opacity-60`}>
+          <button type="submit" disabled className={`${botao} w-full`}>
             Reenviar link em {restante} s
           </button>
         )}

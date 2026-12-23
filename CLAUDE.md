@@ -34,7 +34,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - **Português em tudo que é do domínio:** nomes de tabelas, colunas, funções, variáveis, rotas e textos de tela (`produtos`, `anuncios`, `paraCentavos`, `/pecas`). Termos técnicos do framework continuam em inglês.
 - **Textos para o usuário** em pt-BR, curtos e diretos (ex.: "Dê um título para a peça.").
 - **Dinheiro sempre em centavos inteiros** (`*_centavos`). Converta só na borda com `reais()`, `paraCentavos()` e `centavosParaCampo()` de `src/lib/dinheiro.ts`.
-- **Estilos:** reuse as classes de `src/components/estilos.ts` (`campo`, `botao`, `cartao`, `textoSuave`...) e suporte modo escuro (`dark:`).
+- **Estilos:** reuse as classes de `src/components/estilos.ts` (`campo`, `botao`, `cartao`, `selo`, `titulo`...) e as cores por papel de `src/app/globals.css` (`bg-superficie`, `text-suave`, `text-erro`...), que já trocam no tema escuro. Use `dark:` só para o que não é cor.
 - **Supabase:**
   - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`.
   - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.

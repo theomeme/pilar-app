@@ -6,7 +6,7 @@ import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
 import { AnunciosVinculados } from "@/components/anuncios-vinculados";
 import { ExcluirPeca } from "@/components/excluir-peca";
-import { cartao, textoSuave } from "@/components/estilos";
+import { cartao, textoSuave, titulo } from "@/components/estilos";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
 export const metadata = { title: "Peça · Pilar" };
@@ -28,7 +28,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
       <Link href="/pecas" className="text-sm underline">
         ← Peças
       </Link>
-      <h1 className="mt-2 mb-6 text-2xl font-semibold">{peca.titulo}</h1>
+      <h1 className={`mt-2 mb-6 ${titulo}`}>{peca.titulo}</h1>
 
       <PecaForm
         action={atualizarPeca.bind(null, peca.id)}

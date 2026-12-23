@@ -1,5 +1,5 @@
 import { nomeCanal, nomeStatusAnuncio, type StatusAnuncio } from "@/lib/anuncio";
-import { cartao, textoSuave } from "./estilos";
+import { cartao, selo, textoSuave } from "./estilos";
 
 export type AnuncioVinculado = {
   id: string;
@@ -8,9 +8,9 @@ export type AnuncioVinculado = {
 };
 
 const CORES_STATUS: Record<StatusAnuncio, string> = {
-  ativo: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  pausado: "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  encerrado: "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
+  ativo: selo.sucesso,
+  pausado: selo.aviso,
+  encerrado: selo.neutro,
 };
 
 function classeStatus(status: string): string {
@@ -36,7 +36,7 @@ export function AnunciosVinculados({ anuncios }: { anuncios: AnuncioVinculado[] 
             <li key={anuncio.id} className="flex flex-wrap items-center justify-between gap-2">
               <span>{nomeCanal(anuncio.canal)}</span>
               <span
-                className={`rounded-full px-2 py-0.5 text-sm ${classeStatus(anuncio.status)}`}
+                className={classeStatus(anuncio.status)}
               >
                 {nomeStatusAnuncio(anuncio.status)}
               </span>

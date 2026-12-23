@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Marca } from "@/components/marca";
+import { Menu } from "@/components/menu";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -11,23 +13,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-dvh">
-      <nav className="border-b border-neutral-200 dark:border-neutral-800">
-        <div className="mx-auto flex max-w-3xl items-center gap-5 px-4 py-3 text-sm">
-          <Link href="/painel" className="text-base font-semibold">
-            Pilar
+      <nav className="border-b border-borda bg-superficie">
+        <div className="mx-auto flex max-w-4xl items-center gap-1 px-4 py-3">
+          <Link href="/painel" className="mr-2 sm:mr-6">
+            <Marca />
           </Link>
-          <Link href="/painel" className="hover:underline">
-            Painel
-          </Link>
-          <Link href="/pecas" className="hover:underline">
-            Peças
-          </Link>
+          <Menu />
           <form action="/auth/sair" method="post" className="ml-auto">
-            <button className="text-neutral-600 hover:underline dark:text-neutral-400">Sair</button>
+            <button className="min-h-11 px-2 text-suave hover:text-tinta">Sair</button>
           </form>
         </div>
       </nav>
-      <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>
+      <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">{children}</main>
     </div>
   );
 }

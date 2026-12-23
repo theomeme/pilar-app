@@ -76,8 +76,8 @@ export function PecaForm({
         <button type="submit" disabled={enviando} className={botao}>
           {enviando ? "Salvando..." : rotulo}
         </button>
-        {estado?.erro && <p className="text-sm text-red-600">{estado.erro}</p>}
-        {estado?.ok && <p className="text-sm text-emerald-700 dark:text-emerald-400">{estado.ok}</p>}
+        {estado?.erro && <p className="text-sm text-erro">{estado.erro}</p>}
+        {estado?.ok && <p className="text-sm text-sucesso">{estado.ok}</p>}
       </div>
     </form>
   );
