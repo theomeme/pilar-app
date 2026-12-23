@@ -1,46 +1,51 @@
 @import "tailwindcss";
 
-/* Papéis de cor da landing page do Pilar. Cada papel já troca sozinho no tema escuro. */
+/* Papéis de cor do aplicativo, amostrados do Figma oficial do Pilar.
+   Cada papel já troca sozinho no tema escuro. */
 :root {
-  --fundo: #fbfbff;
-  --nevoa: #eeeffb;
+  --fundo: #f5f8fa;
+  --nevoa: #eef3f7;
   --superficie: #ffffff;
-  --tinta: #20234d;
-  --suave: #5a5e80;
-  --destaque: #5557a8;
-  --borda: #cfd1eb;
-  --contorno: #7d81a8;
-  --primaria: #242653;
-  --primaria-ativa: #484a8b;
+  --tinta: #161613;
+  --suave: #6d6d6c;
+  --destaque: #084777;
+  --borda: #e2e8ee;
+  --contorno: #c5d0da;
+  --primaria: #084777;
+  --primaria-ativa: #063a62;
   --sobre-primaria: #ffffff;
-  --painel: #262951;
-  --sucesso: #186249;
-  --sucesso-fundo: #e0f3ea;
-  --aviso: #6f4a06;
-  --aviso-fundo: #fbeed2;
-  --erro: #9b2d42;
+  --painel: #042f5a;
+  --painel-suave: #9bb4c9;
+  --sucesso: #1f8a5b;
+  --sucesso-fundo: #e3f6eb;
+  --aviso: #8a5a00;
+  --aviso-fundo: #fff4d6;
+  --erro: #c2050b;
+  --sombra: 0 1px 2px rgb(4 47 90 / 0.04), 0 8px 24px rgb(4 47 90 / 0.04);
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #101128;
-    --nevoa: #2b2e57;
-    --superficie: #1b1d3d;
-    --tinta: #f2f1ff;
-    --suave: #b1b6dc;
-    --destaque: #b6b6ff;
-    --borda: #393e69;
-    --contorno: #7f85b8;
-    --primaria: #d1d2ff;
-    --primaria-ativa: #e9eaff;
-    --sobre-primaria: #1e2144;
-    --painel: #2b2e5e;
-    --sucesso: #93e7c4;
-    --sucesso-fundo: #173a3b;
-    --aviso: #f5d08a;
-    --aviso-fundo: #3d3222;
-    --erro: #ffb1bf;
+    --fundo: #071422;
+    --nevoa: #12263a;
+    --superficie: #0d1c2c;
+    --tinta: #f4f7fa;
+    --suave: #b7c3ce;
+    --destaque: #7eb3d6;
+    --borda: #24384c;
+    --contorno: #4d6780;
+    --primaria: #3d8fbf;
+    --primaria-ativa: #5aa3cc;
+    --sobre-primaria: #ffffff;
+    --painel: #04243f;
+    --painel-suave: #9bb4c9;
+    --sucesso: #7dcea0;
+    --sucesso-fundo: #143528;
+    --aviso: #f0c36a;
+    --aviso-fundo: #3a2e14;
+    --erro: #ff8b90;
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.24);
   }
 }
 
@@ -57,13 +62,15 @@
   --color-primaria-ativa: var(--primaria-ativa);
   --color-sobre-primaria: var(--sobre-primaria);
   --color-painel: var(--painel);
+  --color-painel-suave: var(--painel-suave);
   --color-sucesso: var(--sucesso);
   --color-sucesso-fundo: var(--sucesso-fundo);
   --color-aviso: var(--aviso);
   --color-aviso-fundo: var(--aviso-fundo);
   --color-erro: var(--erro);
-  --font-sans: var(--font-plex);
-  --font-titulo: var(--font-newsreader);
+  --font-sans: var(--font-inter);
+  --font-titulo: var(--font-inter);
+  --shadow-cartao: var(--sombra);
 }
 
 @layer base {

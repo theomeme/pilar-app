@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ContaMenu } from "@/components/conta-menu";
 import { Marca } from "@/components/marca";
-import { Menu } from "@/components/menu";
+import { Menu, MenuInferior } from "@/components/menu";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -12,19 +13,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login");
 
   return (
-    <div className="min-h-dvh">
-      <nav className="border-b border-borda bg-superficie">
-        <div className="mx-auto flex max-w-4xl items-center gap-1 px-4 py-3">
-          <Link href="/painel" className="mr-2 sm:mr-6">
+    <div className="min-h-dvh bg-fundo">
+      <header className="sticky top-0 z-30 border-b border-borda bg-superficie">
+        <div className="mx-auto flex max-w-[1280px] items-center gap-4 px-4 sm:px-8">
+          <Link href="/painel" className="mr-2 py-3">
             <Marca />
           </Link>
           <Menu />
-          <form action="/auth/sair" method="post" className="ml-auto">
-            <button className="min-h-11 px-2 text-suave hover:text-tinta">Sair</button>
-          </form>
+          <div className="ml-auto py-2">
+            <ContaMenu email={user.email ?? ""} />
+          </div>
         </div>
-      </nav>
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">{children}</main>
+      </header>
+      <main className="mx-auto max-w-[1280px] px-4 py-6 pb-24 sm:px-8 sm:py-8 md:pb-10">{children}</main>
+      <MenuInferior />
     </div>
   );
 }

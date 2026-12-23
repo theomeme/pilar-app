@@ -4,7 +4,7 @@ export function Arcos({ className }: { className?: string }) {
       viewBox="0 0 36 38"
       fill="none"
       stroke="currentColor"
-      strokeWidth="3.5"
+      strokeWidth="3.2"
       aria-hidden="true"
       className={className}
     >
@@ -13,9 +13,13 @@ export function Arcos({ className }: { className?: string }) {
   );
 }
 
-export function Marca() {
+export function Marca({ clara = false }: { clara?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2 font-titulo text-3xl leading-none font-medium tracking-tight">
+    <span
+      className={`inline-flex items-center gap-2 text-[1.65rem] leading-none font-bold tracking-tight ${
+        clara ? "text-white" : "text-painel"
+      }`}
+    >
       <Arcos className="h-7 w-auto" />
       Pilar
     </span>

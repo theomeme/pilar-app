@@ -16,6 +16,9 @@ vi.mock("./actions", () => ({
   enviarLink: vi.fn(async () => undefined),
   usarOutroEmail: vi.fn(async () => undefined),
 }));
+vi.mock("next/image", () => ({
+  default: ({ alt }: { alt: string }) => <span>{alt}</span>,
+}));
 
 async function renderLogin(params: { enviado?: string; erro?: string } = {}) {
   const { default: LoginPage } = await import("./page");
@@ -31,8 +34,11 @@ describe("Login", () => {
   it("mostra o formulário para pedir o link", async () => {
     await renderLogin();
 
+    expect(screen.getByRole("heading", { name: "Entrar no Pilar" })).toBeInTheDocument();
+    expect(screen.getByText("O Pilar vai enviar um link para o seu e-mail.")).toBeInTheDocument();
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Receber link de acesso" })).toBeEnabled();
+    expect(screen.getByText("Use o link para entrar sem senha.")).toBeInTheDocument();
   });
 
   it("mostra o e-mail na confirmação e as ações de reenvio", async () => {

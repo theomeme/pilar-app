@@ -7,14 +7,14 @@ describe("DesconectarMercadoLivre", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
     render(<DesconectarMercadoLivre action={action} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
 
     const dialogo = screen.getByRole("dialog", { name: "Desconectar o Mercado Livre?" });
     expect(dialogo).toHaveAttribute("aria-modal", "true");
     expect(dialogo).toHaveTextContent("Os anúncios importados continuam no Pilar");
     expect(dialogo).toHaveTextContent("Dá para conectar de novo depois");
     expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
-    expect(screen.getAllByRole("button", { name: "Desconectar" }).length).toBeGreaterThan(1);
+    expect(screen.getByRole("button", { name: "Desconectar" })).toBeInTheDocument();
     expect(action).not.toHaveBeenCalled();
   });
 
@@ -22,11 +22,11 @@ describe("DesconectarMercadoLivre", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
     render(<DesconectarMercadoLivre action={action} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Desconectar" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Desconectar conta" })).toHaveFocus();
     expect(action).not.toHaveBeenCalled();
   });
 
@@ -34,7 +34,7 @@ describe("DesconectarMercadoLivre", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
     render(<DesconectarMercadoLivre action={action} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     fireEvent.keyDown(document, { key: "Escape" });
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -45,9 +45,8 @@ describe("DesconectarMercadoLivre", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
     render(<DesconectarMercadoLivre action={action} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
-    const botoes = screen.getAllByRole("button", { name: "Desconectar" });
-    fireEvent.click(botoes[botoes.length - 1]);
 
     expect(action).toHaveBeenCalledTimes(1);
   });

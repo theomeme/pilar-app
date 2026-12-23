@@ -61,10 +61,10 @@ export function DesconectarMercadoLivre({
       <button
         ref={gatilhoRef}
         type="button"
-        className={botaoSecundario}
+        className="text-sm font-semibold text-erro hover:underline"
         onClick={() => setAberto(true)}
       >
-        Desconectar
+        Desconectar conta
       </button>
       {estado?.erro && <p className="text-sm text-erro">{estado.erro}</p>}
 

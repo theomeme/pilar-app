@@ -1,27 +1,51 @@
 import Link from "next/link";
+import { ImportarAnuncios } from "@/components/importar-anuncios";
+import { IconeMais } from "@/components/icones";
+import { PecasTabela, type PecaLista } from "@/components/pecas-tabela";
+import { botao, cartao, textoSuave, titulo } from "@/components/estilos";
+import { contaPrecisaReconectar } from "@/lib/mercado-livre/conta";
 import { createClient } from "@/lib/supabase/server";
-import { reais } from "@/lib/dinheiro";
-import { botao, cartao, selo, textoSuave, titulo } from "@/components/estilos";
+import { importarAnuncios } from "../painel/actions";
 
 export const metadata = { title: "Peças · Pilar" };
 
 export default async function PecasPage() {
   const supabase = await createClient();
-  const { data: pecas } = await supabase
-    .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(canal, status)")
-    .order("criado_em", { ascending: false });
+  const [{ data: pecas }, { data: conta }] = await Promise.all([
+    supabase
+      .from("produtos")
+      .select(
+        "id, titulo, sku, quantidade, custo_centavos, anuncios(canal, status, preco_centavos, atualizado_em)",
+      )
+      .order("criado_em", { ascending: false }),
+    supabase
+      .from("contas_canal")
+      .select("id, apelido, access_token_cifrado, refresh_token_cifrado")
+      .eq("canal", "mercado_livre")
+      .maybeSingle(),
+  ]);
+
+  const conectada = Boolean(conta) && !contaPrecisaReconectar(conta!);
+  const lista = (pecas ?? []) as PecaLista[];
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className={titulo}>Peças</h1>
-        <Link href="/pecas/nova" className={botao}>
-          Nova peça
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {conectada && (
+            <div className="hidden sm:block">
+              <ImportarAnuncios action={importarAnuncios} apelido={conta?.apelido} variante="secundario" />
+            </div>
+          )}
+          <Link href="/pecas/nova" className={botao}>
+            <IconeMais className="size-4" />
+            Nova peça
+          </Link>
+        </div>
       </div>
 
-      {!pecas?.length ? (
+      {!lista.length ? (
         <div className={`mt-6 ${cartao}`}>
           <p>Nenhuma peça cadastrada ainda.</p>
           <p className={textoSuave}>
@@ -30,27 +54,9 @@ export default async function PecasPage() {
           </p>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie">
-          {pecas.map((p) => (
-            <li key={p.id}>
-              <Link
-                href={`/pecas/${p.id}`}
-                className="flex items-center gap-4 p-4 hover:bg-nevoa focus-visible:-outline-offset-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{p.titulo}</p>
-                  <p className={textoSuave}>
-                    {p.sku ? `${p.sku} · ` : ""}custo {reais(p.custo_centavos)}
-                    {p.anuncios?.some((a) => a.canal === "enjoei") ? " · Enjoei" : ""}
-                  </p>
-                </div>
-                <span className={p.quantidade > 0 ? selo.sucesso : selo.neutro}>
-                  {p.quantidade > 0 ? `${p.quantidade} em estoque` : "Vendida"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-6">
+          <PecasTabela pecas={lista} />
+        </div>
       )}
     </>
   );

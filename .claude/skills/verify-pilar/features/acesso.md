@@ -25,7 +25,7 @@ Pré-condições:
 - **Pedir o link.** `pagina.goto(APP_URL + "/login")`, `getByLabel("E-mail").fill(email)`, clicar em `getByRole("button", { name: "Receber link de acesso" })`. Aparece "Enviamos um link de acesso para {e-mail}. Abra o e-mail neste mesmo navegador." e a URL termina em `/login?enviado=1`.
 - **Abrir o link.** `entrar(pagina, env, email)` faz os dois passos e abre o link do Mailpit. A URL final é `/painel` e o menu mostra `Sair`.
 - **Proteção.** Num contexto novo, `pagina.goto(APP_URL + "/pecas")`. A URL final é `/login`.
-- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Não conseguimos concluir o login com esse link. Abra o link no mesmo navegador em que você pediu, ou peça um novo aqui."
+- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu."
 - **Sair.** Logado, clique em `getByRole("button", { name: "Sair" })`. A URL vira `/login`, e `pagina.goto(APP_URL + "/painel")` volta para `/login`.
 - **Prova.** Screenshot e ARIA de `/login?enviado=1`, de `/painel` logado e de `/login` após Sair.
 

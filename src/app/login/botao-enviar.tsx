@@ -11,7 +11,7 @@ export function BotaoEnviarLink({
   const { pending } = useFormStatus();
 
   return (
-    <button type="submit" disabled={pending} className={`${botao} w-full`}>
+    <button type="submit" disabled={pending} className={`${botao} mt-4 w-full`}>
       {pending ? "Enviando..." : rotulo}
     </button>
   );

@@ -1,15 +1,18 @@
 import { nomeCanal, nomeStatusAnuncio, type StatusAnuncio } from "@/lib/anuncio";
 import { cartao, selo, textoSuave } from "./estilos";
+import { LogoCanal } from "./icones";
 
 export type AnuncioVinculado = {
   id: string;
   canal: string;
   status: string;
+  id_externo?: string | null;
+  url?: string | null;
 };
 
 const CORES_STATUS: Record<StatusAnuncio, string> = {
   ativo: selo.sucesso,
-  pausado: selo.aviso,
+  pausado: selo.neutro,
   encerrado: selo.neutro,
 };
 
@@ -24,22 +27,32 @@ export function AnunciosVinculados({ anuncios }: { anuncios: AnuncioVinculado[] 
   const lista = anuncios ?? [];
 
   return (
-    <section className={`mt-8 ${cartao}`} aria-labelledby="anuncios-vinculados-titulo">
-      <h2 id="anuncios-vinculados-titulo" className="font-semibold">
-        Anúncios
+    <section className={cartao} aria-labelledby="anuncios-vinculados-titulo">
+      <h2 id="anuncios-vinculados-titulo" className="text-lg font-semibold">
+        Anúncios vinculados
       </h2>
       {lista.length === 0 ? (
-        <p className={`mt-2 ${textoSuave}`}>Sem anúncio</p>
+        <p className={`mt-3 ${textoSuave}`}>Sem anúncio</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="mt-4 divide-y divide-borda">
           {lista.map((anuncio) => (
-            <li key={anuncio.id} className="flex flex-wrap items-center justify-between gap-2">
-              <span>{nomeCanal(anuncio.canal)}</span>
-              <span
-                className={classeStatus(anuncio.status)}
-              >
-                {nomeStatusAnuncio(anuncio.status)}
-              </span>
+            <li key={anuncio.id} className="flex items-center gap-3 py-3">
+              <LogoCanal canal={anuncio.canal} />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{nomeCanal(anuncio.canal)}</p>
+                {anuncio.id_externo && <p className="text-sm text-suave">{anuncio.id_externo}</p>}
+                {anuncio.canal === "enjoei" && anuncio.url && (
+                  <a
+                    href={anuncio.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm text-primaria hover:underline"
+                  >
+                    Abrir anúncio
+                  </a>
+                )}
+              </div>
+              <span className={classeStatus(anuncio.status)}>{nomeStatusAnuncio(anuncio.status)}</span>
             </li>
           ))}
         </ul>
