@@ -66,7 +66,7 @@ export function DesconectarMercadoLivre({
       >
         Desconectar
       </button>
-      {estado?.erro && <p className="text-sm text-red-600 dark:text-red-400">{estado.erro}</p>}
+      {estado?.erro && <p className="text-sm text-erro">{estado.erro}</p>}
 
       {aberto && (
         <div
@@ -81,19 +81,19 @@ export function DesconectarMercadoLivre({
             aria-modal="true"
             aria-labelledby={tituloId}
             aria-describedby={descricaoId}
-            className={`${cartao} w-full max-w-md bg-white shadow-lg dark:bg-neutral-950`}
+            className={`${cartao} w-full max-w-md shadow-lg`}
           >
             <h2 id={tituloId} className="text-lg font-semibold">
               Desconectar o Mercado Livre?
             </h2>
-            <p id={descricaoId} className="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
+            <p id={descricaoId} className="mt-2 text-sm text-suave">
               Os anúncios importados continuam no Pilar. Dá para conectar de novo depois.
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-3">
               <button
                 ref={cancelarRef}
                 type="button"
-                className={`${botaoSecundario} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-neutral-900 dark:focus:outline-white`}
+                className={`${botaoSecundario} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-destaque`}
                 onClick={fechar}
               >
                 Cancelar
@@ -102,7 +102,7 @@ export function DesconectarMercadoLivre({
                 <button
                   type="submit"
                   disabled={enviando}
-                  className={`${botaoPerigo} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-red-800 dark:focus:outline-red-200`}
+                  className={`${botaoPerigo} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-erro`}
                 >
                   {enviando ? "Desconectando..." : "Desconectar"}
                 </button>

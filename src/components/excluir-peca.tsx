@@ -61,7 +61,7 @@ export function ExcluirPeca({
       <button
         ref={gatilhoRef}
         type="button"
-        className="text-sm text-red-600 underline dark:text-red-400"
+        className="text-sm text-erro underline"
         onClick={() => setAberto(true)}
       >
         Excluir peça
@@ -80,19 +80,19 @@ export function ExcluirPeca({
             aria-modal="true"
             aria-labelledby={tituloId}
             aria-describedby={descricaoId}
-            className={`${cartao} w-full max-w-md bg-white shadow-lg dark:bg-neutral-950`}
+            className={`${cartao} w-full max-w-md shadow-lg`}
           >
             <h2 id={tituloId} className="text-lg font-semibold">
               Excluir {titulo}?
             </h2>
-            <p id={descricaoId} className="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
+            <p id={descricaoId} className="mt-2 text-sm text-suave">
               Esta exclusão não tem volta. A peça some do catálogo e não dá para recuperá-la.
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-3">
               <button
                 ref={cancelarRef}
                 type="button"
-                className={`${botaoSecundario} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-neutral-900 dark:focus:outline-white`}
+                className={`${botaoSecundario} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-destaque`}
                 onClick={fechar}
               >
                 Cancelar
@@ -100,7 +100,7 @@ export function ExcluirPeca({
               <form action={action}>
                 <button
                   type="submit"
-                  className={`${botaoPerigo} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-red-800 dark:focus:outline-red-200`}
+                  className={`${botaoPerigo} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-erro`}
                 >
                   Excluir
                 </button>

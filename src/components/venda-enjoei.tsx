@@ -22,8 +22,8 @@ export function VendaEnjoei({
       <button type="submit" disabled={enviando || semEstoque} className={botaoSecundario}>
         {enviando ? "Registrando..." : "Vendi no Enjoei"}
       </button>
-      {estado?.erro && <p className="w-full text-sm text-red-600">{estado.erro}</p>}
-      {estado?.ok && <p className="w-full text-sm text-emerald-700 dark:text-emerald-400">{estado.ok}</p>}
+      {estado?.erro && <p className="w-full text-sm text-erro">{estado.erro}</p>}
+      {estado?.ok && <p className="w-full text-sm text-sucesso">{estado.ok}</p>}
     </form>
   );
 }
