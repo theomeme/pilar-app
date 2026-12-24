@@ -132,6 +132,19 @@ describe("exclusões", () => {
   });
 });
 
+it("uma venda muda a versão da peça, que a ficha confere antes de salvar", async () => {
+  const { peca } = await montarLoja(ana);
+  // to_json é o formato em que a API do Supabase entrega a data.
+  const [{ versao }] = await banco.como<{ versao: string }>(ana,
+    "select to_json(atualizado_em) #>> '{}' as versao from produtos where id = $1", [peca]);
+  const salvar = () => banco.como(ana,
+    "update produtos set titulo = 'Jaqueta jeans' where id = $1 and atualizado_em = $2 returning id", [peca, versao]);
+
+  expect(await salvar()).toHaveLength(1);
+  await banco.como(ana, "select registrar_venda_manual($1, 'enjoei', 8990)", [peca]);
+  expect(await salvar()).toHaveLength(0);
+});
+
 it("importar do Mercado Livre e vender no Enjoei continuam funcionando", async () => {
   const [{ id: conta }] = await banco.como<{ id: string }>(ana,
     "insert into contas_canal (user_id, canal, id_externo) values ($1, 'mercado_livre', '1') returning id", [ana]);
