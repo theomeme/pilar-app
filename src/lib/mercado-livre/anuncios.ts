@@ -137,8 +137,7 @@ function itensDoLote(corpo: unknown): AnuncioMl[] {
   for (const entrada of corpo) {
     if (!entrada || typeof entrada !== "object") continue;
     const item = entrada as Record<string, unknown>;
-    // Um item com erro no lote não impede os outros.
-    if (item.status_code !== 200) continue;
+    // Com o filtro body.*, a API não manda status_code e um item com erro chega vazio.
     if (!item.body || typeof item.body !== "object") continue;
     const anuncio = anuncioDeItem(item.body as ItemBruto);
     if (anuncio) anuncios.push(anuncio);
