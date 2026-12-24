@@ -12,6 +12,8 @@ describe("ConfirmacaoLogin", () => {
     render(
       <ConfirmacaoLogin
         email="vendedor@pilar.test"
+        enviadoEm={1}
+        entrar={vi.fn(async () => undefined)}
         segundosIniciais={60}
         reenviar={vi.fn(async () => undefined)}
         usarOutroEmail={vi.fn(async () => undefined)}
@@ -33,6 +35,8 @@ describe("ConfirmacaoLogin", () => {
     render(
       <ConfirmacaoLogin
         email="vendedor@pilar.test"
+        enviadoEm={1}
+        entrar={vi.fn(async () => undefined)}
         segundosIniciais={2}
         reenviar={vi.fn(async () => undefined)}
         usarOutroEmail={vi.fn(async () => undefined)}
@@ -51,6 +55,8 @@ describe("ConfirmacaoLogin", () => {
     render(
       <ConfirmacaoLogin
         email="vendedor@pilar.test"
+        enviadoEm={1}
+        entrar={vi.fn(async () => undefined)}
         segundosIniciais={0}
         reenviar={vi.fn(async () => undefined)}
         usarOutroEmail={usarOutroEmail}
@@ -59,5 +65,28 @@ describe("ConfirmacaoLogin", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Usar outro e-mail" }));
     expect(usarOutroEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("descarta o código e o erro antigos quando sai outro e-mail", async () => {
+    const entrar = vi.fn(async () => ({ erro: "Esse código venceu." }));
+    const tela = (enviadoEm: number) => (
+      <ConfirmacaoLogin
+        email="vendedor@pilar.test"
+        enviadoEm={enviadoEm}
+        entrar={entrar}
+        segundosIniciais={0}
+        reenviar={vi.fn(async () => undefined)}
+        usarOutroEmail={vi.fn(async () => undefined)}
+      />
+    );
+    const { rerender } = render(tela(1));
+
+    fireEvent.change(screen.getByLabelText("Código"), { target: { value: "111111" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esse código venceu.");
+
+    rerender(tela(2));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Código")).toHaveValue("");
   });
 });

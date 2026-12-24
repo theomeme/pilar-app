@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { limparConfirmacao } from "@/lib/confirmacao-login";
 import { classificarErroCallback, temVerificadorPkce } from "@/lib/login";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +28,10 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (!error) return NextResponse.redirect(`${origin}/painel`);
+  if (!error) {
+    await limparConfirmacao();
+    return NextResponse.redirect(`${origin}/painel`);
+  }
 
   return voltarAoLogin(
     origin,
