@@ -1,0 +1,48 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/**
+ * Postgres em memória com as migrations do projeto, para testar o que o SQL faz
+ * e não só o que ele diz. Use com `// @vitest-environment node` no topo do teste.
+ */
+export async function subirBanco() {
+  const db = new PGlite();
+  await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    grant usage on schema auth, public to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
+  `);
+  const pasta = resolve(__dirname, "../../supabase/migrations");
+  for (const arquivo of readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).sort()) {
+    await db.exec(readFileSync(resolve(pasta, arquivo), "utf8"));
+  }
+
+  return {
+    /** Consulta sem RLS, para conferir o resultado por fora. */
+    async conferir<Linha>(sql: string, params: unknown[] = []) {
+      return (await db.query<Linha>(sql, params)).rows;
+    },
+    async criarVendedor() {
+      const id = crypto.randomUUID();
+      await db.query("insert into auth.users values ($1)", [id]);
+      return id;
+    },
+    /** Consulta com o papel e a RLS do vendedor, ou de visitante quando ele é null. */
+    async como<Linha>(vendedor: string | null, sql: string, params: unknown[] = []) {
+      return db.transaction(async (tx) => {
+        await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [vendedor ?? ""]);
+        await tx.exec(`set local role ${vendedor ? "authenticated" : "anon"}`);
+        return (await tx.query<Linha>(sql, params)).rows;
+      });
+    },
+    fechar: () => db.close(),
+  };
+}
