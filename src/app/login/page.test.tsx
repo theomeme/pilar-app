@@ -10,7 +10,13 @@ import {
 const cookieStore = {
   get: vi.fn(),
 };
+const getUser = vi.fn();
+const redirect = vi.fn((url: string) => {
+  throw new Error(`REDIRECT:${url}`);
+});
 
+vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser } }) }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("./actions", () => ({
   enviarLink: vi.fn(async () => undefined),
@@ -26,6 +32,13 @@ describe("Login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cookieStore.get.mockReturnValue(undefined);
+    getUser.mockResolvedValue({ data: { user: null } });
+  });
+
+  it("leva ao painel quem já entrou, mesmo na tela Confira seu e-mail", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "vendedor-1" } } });
+
+    await expect(renderLogin({ enviado: "1" })).rejects.toThrow("REDIRECT:/painel");
   });
 
   it("mostra o formulário para pedir o link", async () => {
