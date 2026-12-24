@@ -20,7 +20,12 @@ const dataAtualizacao = new Intl.DateTimeFormat("pt-BR", {
 export default async function CanaisPage({ searchParams }: { searchParams: Promise<{ importar?: string }> }) {
   const { importar } = await searchParams;
   const supabase = await createClient();
-  const [{ data: conta }, { count: enjoei }] = await Promise.all([
+  const [
+    { data: conta, error: erroConta },
+    // A contagem é um HEAD: num 404 o cliente do Supabase devolve `error` null.
+    // Já `count` vem null em qualquer falha.
+    { count: enjoei },
+  ] = await Promise.all([
     supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
     supabase.from("anuncios").select("id", { count: "exact", head: true })
@@ -37,7 +42,6 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
     supabase.from("anuncios").select("atualizado_em")
       .eq("conta_id", conta.id).order("atualizado_em", { ascending: false }).limit(1).maybeSingle(),
   ]) : [null, null, null];
-  const anunciosEnjoei = enjoei ?? 0;
 
   return (
     <>
@@ -51,19 +55,25 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 id="mercado-livre-titulo" className={subtitulo}>Mercado Livre</h2>
-                <span className={conectada ? selo.sucesso : reconectar ? selo.aviso : selo.neutro}>
-                  {conectada ? "Conectado" : reconectar ? "Reconectar" : "Desconectado"}
-                </span>
+                {!erroConta && (
+                  <span className={conectada ? selo.sucesso : reconectar ? selo.aviso : selo.neutro}>
+                    {conectada ? "Conectado" : reconectar ? "Reconectar" : "Desconectado"}
+                  </span>
+                )}
               </div>
-              <p className={`mt-1 break-words ${textoSuave}`}>
-                {conectada ? [conta?.apelido, "Conta principal"].filter(Boolean).join(" · ")
-                  : reconectar ? "Conecte o Mercado Livre de novo."
-                    : "Conecte a sua conta para trazer anúncios para o catálogo."}
-              </p>
+              {erroConta ? (
+                <p role="alert" className="mt-1 text-sm text-erro">Não foi possível carregar a conta. Tente novamente.</p>
+              ) : (
+                <p className={`mt-1 break-words ${textoSuave}`}>
+                  {conectada ? [conta?.apelido, "Conta principal"].filter(Boolean).join(" · ")
+                    : reconectar ? "Conecte o Mercado Livre de novo."
+                      : "Conecte a sua conta para trazer anúncios para o catálogo."}
+                </p>
+              )}
             </div>
             {conectada ? (
               <ImportarAnuncios action={importarAnuncios} apelido={conta?.apelido} iniciarAberto={importar === "1"} />
-            ) : (
+            ) : !erroConta && (
               <a href="/api/integracoes/mercadolivre/conectar" className={botao}>
                 {reconectar ? "Reconectar Mercado Livre" : "Conectar Mercado Livre"}
               </a>
@@ -106,10 +116,14 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
               <span className={selo.manual}>Manual</span>
             </div>
             <p className={`mt-1 ${textoSuave}`}>Cole o link do anúncio na ficha da peça. Registre cada venda no Pilar.</p>
-            <p className="mt-3 flex items-center gap-2 text-sm font-bold text-destaque">
-              <Link2 size={17} aria-hidden="true" />
-              {anunciosEnjoei} {anunciosEnjoei === 1 ? "anúncio vinculado" : "anúncios vinculados"}
-            </p>
+            {enjoei === null ? (
+              <p role="alert" className="mt-3 text-sm text-erro">Não foi possível carregar os anúncios. Tente novamente.</p>
+            ) : (
+              <p className="mt-3 flex items-center gap-2 text-sm font-bold text-destaque">
+                <Link2 size={17} aria-hidden="true" />
+                {enjoei} {enjoei === 1 ? "anúncio vinculado" : "anúncios vinculados"}
+              </p>
+            )}
           </div>
           <Link href={urlPecas({ canal: "enjoei" })} className={botaoSecundario}>
             <Box size={17} aria-hidden="true" />
