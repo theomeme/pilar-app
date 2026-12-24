@@ -108,6 +108,20 @@ describe("Ficha da peça", () => {
     expect(screen.getByText("Pausado")).toBeInTheDocument();
   });
 
+  it("oferece juntar com outra peça só quando há anúncio importado", async () => {
+    const { default: PecaPage } = await import("./page");
+    const anuncio = { id: "anuncio-1", canal: "enjoei", url: null, status: "ativo" };
+
+    createClient.mockResolvedValue(clienteComPeca({ ...pecaBase, anuncios: [anuncio] }));
+    const { unmount } = render(await PecaPage({ params: Promise.resolve({ id: "peca-1" }) }));
+    expect(screen.queryByRole("link", { name: "É a mesma peça que…" })).not.toBeInTheDocument();
+    unmount();
+
+    createClient.mockResolvedValue(clienteComPeca({ ...pecaBase, anuncios: [{ ...anuncio, canal: "mercado_livre" }] }));
+    render(await PecaPage({ params: Promise.resolve({ id: "peca-1" }) }));
+    expect(screen.getByRole("link", { name: "É a mesma peça que…" })).toHaveAttribute("href", "/pecas/peca-1/juntar");
+  });
+
   it("pede confirmação com o nome da peça antes de excluir e permite cancelar", async () => {
     createClient.mockResolvedValue(clienteComPeca({ ...pecaBase, anuncios: [] }));
     const { default: PecaPage } = await import("./page");

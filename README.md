@@ -13,6 +13,7 @@ O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do 
 | Enjoei | Vínculo com o anúncio e registro manual da venda |
 | Painel | Quantidade de peças e valor total do estoque a preço de venda |
 | Mercado Livre | Conexão da conta e importação dos anúncios |
+| Peças repetidas | Junção da peça importada com a que o vendedor já tinha cadastrado, para ficar um estoque só |
 
 **Em desenvolvimento** · Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
 
@@ -45,6 +46,7 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 3. [0003_hardening_venda_manual.sql](supabase/migrations/0003_hardening_venda_manual.sql) reforça essa função: sessão obrigatória, valores não negativos e filtro pelo vendedor.
 4. [0004_mercado_livre.sql](supabase/migrations/0004_mercado_livre.sql) prepara a conexão da conta do Mercado Livre.
 5. [0005_valor_estoque_preco_venda.sql](supabase/migrations/0005_valor_estoque_preco_venda.sql) grava a importação atômica e passa o valor do estoque para preço de venda × quantidade.
+6. [0008_juntar_pecas.sql](supabase/migrations/0008_juntar_pecas.sql) cria a função que junta duas peças numa só, com um estoque e todos os anúncios.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 
