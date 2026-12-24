@@ -40,6 +40,14 @@ function clientePainel(
           })),
         };
       }
+      if (tabela === "produtos") {
+        const consulta = {
+          order: vi.fn(() => consulta),
+          limit: vi.fn(() => consulta),
+          overrideTypes: vi.fn(async () => ({ data: [] })),
+        };
+        return { select: vi.fn((_, opcoes) => opcoes?.head ? { count: pecas ?? 0 } : consulta) };
+      }
       return {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
@@ -67,7 +75,7 @@ describe("Painel", () => {
     await renderPainel();
 
     expect(screen.getByText("0 peças em estoque")).toBeInTheDocument();
-    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque")).toBeInTheDocument();
   });
 
   it("mostra 1 peça em estoque no singular", async () => {
@@ -91,7 +99,7 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque")).toBeInTheDocument();
     expect(
       screen.getByText((_, elemento) => elemento?.textContent === reais(100000)),
     ).toBeInTheDocument();
@@ -115,7 +123,7 @@ describe("Painel", () => {
     expect(conectar.tagName).toBe("A");
     expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
     expect(conectar).not.toHaveAttribute("data-next-link");
-    expect(screen.getByRole("link", { name: "Cadastre suas peças" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Ver todas" })).toHaveAttribute(
       "data-next-link",
     );
     expect(screen.queryByRole("button", { name: "Importar anúncios" })).not.toBeInTheDocument();
@@ -130,7 +138,7 @@ describe("Painel", () => {
     expect(conectar).not.toHaveAttribute("data-next-link");
   });
 
-  it("com conta mostra o apelido, Importar anúncios e Desconectar, sem tokens no HTML", async () => {
+  it("com conta mostra o status e o acesso à importação sem expor tokens", async () => {
     const acesso = "token-acesso-secreto-html";
     const refresh = "token-refresh-secreto-html";
     const acessoCifrado = cifrar(acesso);
@@ -145,9 +153,9 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Mercado Livre · LOJA_TESTE")).toBeInTheDocument();
+    expect(screen.getByText("Conectado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importar anúncios" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Desconectar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gerenciar" })).toHaveAttribute("href", "/canais");
     const html = document.body.innerHTML;
     expect(html).not.toContain(acesso);
     expect(html).not.toContain(refresh);
@@ -166,8 +174,7 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Conecte o Mercado Livre de novo.")).toBeInTheDocument();
-    const conectar = screen.getByRole("link", { name: "Conectar Mercado Livre" });
+    const conectar = screen.getByRole("link", { name: "Reconectar Mercado Livre" });
     expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
     expect(conectar).not.toHaveAttribute("data-next-link");
   });

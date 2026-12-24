@@ -23,6 +23,7 @@ export async function desconectarMercadoLivre(): Promise<EstadoCanal> {
   if (error) return { erro: "Não foi possível desconectar o Mercado Livre." };
 
   revalidatePath("/painel");
+  revalidatePath("/canais");
   return { ok: "Mercado Livre desconectado." };
 }
 
@@ -37,6 +38,7 @@ export async function importarAnuncios(): Promise<EstadoCanal> {
   if (!resultado.ok) return { erro: resultado.erro };
 
   revalidatePath("/painel");
+  revalidatePath("/canais");
   revalidatePath("/pecas");
   return { ok: resultado.mensagem };
 }

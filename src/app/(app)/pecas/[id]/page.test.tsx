@@ -22,14 +22,23 @@ vi.mock("../actions", () => ({
 }));
 
 function clienteComPeca(peca: Record<string, unknown> | null) {
+  const pedidos = {
+    eq: vi.fn(() => pedidos),
+    order: vi.fn(() => pedidos),
+    limit: vi.fn(() => pedidos),
+    maybeSingle: vi.fn(async () => ({ data: null })),
+  };
   return {
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn(async () => ({ data: peca })),
+    from: vi.fn((tabela) => {
+      if (tabela === "pedidos") return { select: vi.fn(() => pedidos) };
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn(async () => ({ data: peca })),
+          })),
         })),
-      })),
-    })),
+      };
+    }),
   };
 }
 

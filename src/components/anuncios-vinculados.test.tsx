@@ -6,7 +6,7 @@ describe("AnunciosVinculados", () => {
   it("mostra Sem anúncio quando a peça não tem anúncio vinculado", () => {
     render(<AnunciosVinculados anuncios={[]} />);
 
-    expect(screen.getByRole("heading", { name: "Anúncios" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Anúncios vinculados" })).toBeInTheDocument();
     expect(screen.getByText("Sem anúncio")).toBeInTheDocument();
   });
 
