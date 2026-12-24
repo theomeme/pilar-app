@@ -15,7 +15,10 @@ const redirect = vi.fn((url: string) => {
   throw new Error(`REDIRECT:${url}`);
 });
 
-vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => redirect(url),
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser } }) }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("./actions", () => ({
