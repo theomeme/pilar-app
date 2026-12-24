@@ -38,9 +38,10 @@ describe("anúncios do Mercado Livre", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    const anuncios = await buscarAnunciosDoVendedor("1001", "token-acesso-simulado");
+    const { encontrados, anuncios } = await buscarAnunciosDoVendedor("1001", "token-acesso-simulado");
 
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(encontrados).toBe(3);
     expect(anuncios.map((a) => a.status)).toEqual(["ativo", "pausado", "encerrado"]);
     expect(anuncios[0]).toMatchObject({
       id: "MLB1001",

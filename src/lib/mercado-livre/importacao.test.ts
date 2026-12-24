@@ -1,17 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFalsa, itensFalsos } from "@/testes/mercado-livre-falso";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { apiFalsa, itemFalso, itensFalsos } from "@/testes/mercado-livre-falso";
 import { cifrar } from "./cripto";
 import { importarAnunciosMercadoLivre } from "./importacao";
 
 type RpcCall = Record<string, unknown>;
 
-function clienteImportacao(opcoes?: {
-  rpcs?: Array<"criado" | "atualizado" | "ignorado" | "erro">;
-}) {
+function clienteImportacao(falhas: (id: string) => boolean = () => false) {
   const rpcs: RpcCall[] = [];
-  let indice = 0;
-  const fila = opcoes?.rpcs ?? [];
+  const gravados = new Set<string>();
 
   return {
     rpcs,
@@ -37,23 +34,37 @@ function clienteImportacao(opcoes?: {
       })),
       rpc: vi.fn(async (_nome: string, args: RpcCall) => {
         rpcs.push(args);
-        const proximo = fila[indice] ?? "criado";
-        indice += 1;
-        if (proximo === "erro") return { data: null, error: { message: "falhou" } };
-        return { data: proximo, error: null };
+        const id = String(args.p_id_externo);
+        if (falhas(id)) {
+          const error = { code: "PGRST202", message: `sem função para ${args.p_titulo}` };
+          return { data: null, error };
+        }
+        if (gravados.has(id)) return { data: "atualizado", error: null };
+        if (args.p_status === "encerrado") return { data: "ignorado", error: null };
+        gravados.add(id);
+        return { data: "criado", error: null };
       }),
     },
   };
 }
 
+function lojaCom(...api: Parameters<typeof apiFalsa>) {
+  vi.stubEnv("ML_MOCK", "");
+  vi.stubGlobal("fetch", vi.fn(apiFalsa(...api)));
+}
+
 describe("importação do Mercado Livre", () => {
+  let log: MockInstance<typeof console.error>;
+
   beforeEach(() => {
     process.env.ML_TOKEN_KEY = randomBytes(32).toString("base64");
     vi.stubEnv("ML_MOCK", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
+    log = vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     delete process.env.ML_TOKEN_KEY;
@@ -62,7 +73,7 @@ describe("importação do Mercado Livre", () => {
   it("grava cada anúncio pela função SQL e não devolve token", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const memoria = clienteImportacao({ rpcs: ["criado", "criado", "ignorado"] });
+    const memoria = clienteImportacao();
 
     const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
 
@@ -87,8 +98,7 @@ describe("importação do Mercado Livre", () => {
   });
 
   it("numa conta com 417 anúncios, todos entram no catálogo", async () => {
-    vi.stubEnv("ML_MOCK", "");
-    vi.stubGlobal("fetch", vi.fn(apiFalsa(itensFalsos(417))));
+    lojaCom(itensFalsos(417));
     const memoria = clienteImportacao();
 
     const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
@@ -100,10 +110,12 @@ describe("importação do Mercado Livre", () => {
       atualizados: 0,
     });
     expect(new Set(memoria.rpcs.map((r) => r.p_id_externo)).size).toBe(417);
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("na reimportação conta os anúncios atualizados", async () => {
-    const memoria = clienteImportacao({ rpcs: ["atualizado", "atualizado", "ignorado"] });
+    const memoria = clienteImportacao();
+    await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
 
     await expect(importarAnunciosMercadoLivre(memoria.client as never, "user-1")).resolves.toEqual({
       ok: true,
@@ -131,12 +143,81 @@ describe("importação do Mercado Livre", () => {
     expect(JSON.stringify(resultado)).not.toContain("token-acesso-secreto");
   });
 
-  it("falha ao gravar um anúncio não devolve token", async () => {
-    const memoria = clienteImportacao({ rpcs: ["criado", "erro"] });
+  it("falha ao gravar um anúncio não impede os outros nem expõe token ou título", async () => {
+    lojaCom(itensFalsos(25));
+    const memoria = clienteImportacao((id) => id === "MLB3");
 
     const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
 
-    expect(resultado.ok).toBe(false);
+    expect(resultado).toEqual({
+      ok: true,
+      mensagem:
+        "24 anúncios entraram e 0 foram atualizados. 1 ficou de fora. Tente importar de novo.",
+      entraram: 24,
+      atualizados: 0,
+    });
     expect(JSON.stringify(resultado)).not.toMatch(/token/i);
+    expect(log).toHaveBeenCalledTimes(1);
+    const linha = log.mock.calls[0].join(" ");
+    expect(linha).toContain("PGRST202");
+    expect(linha).not.toMatch(/token|Peça|sem função/i);
+  });
+
+  it("avisa quando os dados de um anúncio não voltam do Mercado Livre", async () => {
+    lojaCom(itensFalsos(2), ["MLB1", "MLB404", "MLB2"]);
+    const memoria = clienteImportacao();
+
+    const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
+
+    expect(resultado).toMatchObject({
+      ok: true,
+      mensagem:
+        "2 anúncios entraram e 0 foram atualizados. 1 ficou de fora. Tente importar de novo.",
+    });
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it("se nenhum anúncio puder ser gravado, devolve erro e um único registro no log", async () => {
+    lojaCom(itensFalsos(25));
+    const memoria = clienteImportacao(() => true);
+
+    const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
+
+    expect(resultado).toEqual({
+      ok: false,
+      erro: "Não foi possível importar os anúncios. Tente de novo.",
+    });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0].join(" ").match(/PGRST202/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ["sem anúncios", []],
+    ["só com anúncios encerrados", [1, 2].map((n) => itemFalso(n, { status: "closed" }))],
+  ])("numa conta %s, pede para conferir a conta", async (_caso, itens) => {
+    lojaCom(itens);
+    const memoria = clienteImportacao();
+
+    const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
+
+    expect(resultado).toEqual({
+      ok: false,
+      erro: "Esta conta não tem anúncio ativo ou pausado no Mercado Livre. Confira se é a conta certa.",
+    });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("um id repetido em duas páginas da busca entra uma vez só", async () => {
+    const itens = itensFalsos(101);
+    const ids = itens.map((item) => item.id);
+    lojaCom(itens, [...ids.slice(0, 100), "MLB100", "MLB101"]);
+    const memoria = clienteImportacao();
+
+    const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
+
+    expect(resultado).toMatchObject({
+      ok: true,
+      mensagem: "101 anúncios entraram e 0 foram atualizados.",
+    });
   });
 });
