@@ -1,9 +1,7 @@
 "use client";
 
 import { Monitor, Moon, Sun } from "lucide-react";
-import { COOKIE_TEMA, type Tema } from "@/lib/tema";
-
-const UM_ANO_S = 60 * 60 * 24 * 365;
+import { COOKIE_TEMA, VALIDADE_TEMA_S, type Tema } from "@/lib/tema";
 
 const OPCOES = [
   { tema: "sistema", rotulo: "Sistema", Icone: Monitor },
@@ -13,7 +11,7 @@ const OPCOES = [
 
 function aplicarTema(tema: Tema) {
   document.documentElement.dataset.tema = tema;
-  document.cookie = `${COOKIE_TEMA}=${tema}; path=/; max-age=${UM_ANO_S}; samesite=lax`;
+  document.cookie = `${COOKIE_TEMA}=${tema}; path=/; max-age=${VALIDADE_TEMA_S}; samesite=lax`;
 }
 
 export function EscolherTema({ temaAtual }: { temaAtual: Tema }) {
