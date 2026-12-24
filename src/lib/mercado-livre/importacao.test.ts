@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiFalsa, itensFalsos } from "@/testes/mercado-livre-falso";
 import { cifrar } from "./cripto";
 import { importarAnunciosMercadoLivre } from "./importacao";
 
@@ -83,6 +84,22 @@ describe("importação do Mercado Livre", () => {
       }),
     );
     expect(memoria.rpcs.map((r) => r.p_status)).toEqual(["ativo", "pausado", "encerrado"]);
+  });
+
+  it("numa conta com 417 anúncios, todos entram no catálogo", async () => {
+    vi.stubEnv("ML_MOCK", "");
+    vi.stubGlobal("fetch", vi.fn(apiFalsa(itensFalsos(417))));
+    const memoria = clienteImportacao();
+
+    const resultado = await importarAnunciosMercadoLivre(memoria.client as never, "user-1");
+
+    expect(resultado).toEqual({
+      ok: true,
+      mensagem: "417 anúncios entraram e 0 foram atualizados.",
+      entraram: 417,
+      atualizados: 0,
+    });
+    expect(new Set(memoria.rpcs.map((r) => r.p_id_externo)).size).toBe(417);
   });
 
   it("na reimportação conta os anúncios atualizados", async () => {
