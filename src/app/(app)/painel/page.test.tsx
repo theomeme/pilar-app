@@ -38,8 +38,8 @@ const semResposta = {
 function clientePainel(
   pecas: number | null,
   conta: Record<string, unknown> | null = null,
-  estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number },
-  falhas: Partial<Record<"estoque" | "conta" | "recentes" | "total", object>> = {},
+  estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number; pecas_com_preco?: number; pecas_pausadas?: number },
+  falhas: Partial<Record<"estoque" | "conta" | "recentes", object>> = {},
 ) {
   return {
     from: vi.fn((tabela: string) => {
@@ -63,8 +63,7 @@ function clientePainel(
           limit: vi.fn(() => consulta),
           overrideTypes: vi.fn(async () => falhas.recentes ?? { data: pecas ? [peca] : [], error: null }),
         };
-        const total = falhas.total ?? { count: pecas ?? 0, error: null };
-        return { select: vi.fn((_, opcoes) => opcoes?.head ? total : consulta) };
+        return { select: vi.fn(() => consulta) };
       }
       return {
         select: vi.fn(() => ({
@@ -150,21 +149,25 @@ describe("Painel", () => {
     expect(cartao.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  // A contagem vai por HEAD. Sem corpo na resposta, o 404 chega com `error` null.
-  it.each([
-    ["500", { count: null, error: { message: "" } }],
-    ["404", { count: null, error: null }],
-  ])("mostra – em Com preço quando a contagem de peças falha com %s", async (_, total) => {
+  it("mostra as contagens da visão e quantas peças pausadas ficaram fora do total", async () => {
     createClient.mockResolvedValue(
-      clientePainel(2, null, { pecas: 2, valor_centavos: 10000, pecas_sem_preco: 1 }, { total }),
+      clientePainel(2, null, {
+        pecas: 7, valor_centavos: 10000, pecas_com_preco: 4, pecas_sem_preco: 1, pecas_pausadas: 320,
+      }),
     );
     await renderPainel();
 
     const cartao = within(screen.getByRole("region", { name: "Valor do estoque" }));
-    expect(cartao.getByText("Com preço", { selector: "dt" }).nextElementSibling).toHaveTextContent(/^–$/);
-    expect(cartao.getByText("R$ 100,00")).toBeInTheDocument();
-    expect(cartao.getByText("2 peças em estoque")).toBeInTheDocument();
-    expect(cartao.getByText("1 peça ficou de fora do total.")).toBeInTheDocument();
+    expect(cartao.getByText("Com preço", { selector: "dt" }).nextElementSibling).toHaveTextContent(/^4$/);
+    expect(cartao.getByText("Sem preço", { selector: "dt" }).nextElementSibling).toHaveTextContent(/^1$/);
+    expect(cartao.getByText("320 peças pausadas fora do total")).toBeInTheDocument();
+  });
+
+  it("não fala de peças pausadas quando não há nenhuma", async () => {
+    createClient.mockResolvedValue(clientePainel(2));
+    await renderPainel();
+
+    expect(screen.queryByText(/pausada/)).not.toBeInTheDocument();
   });
 
   it("avisa quando as peças recentes não carregam, sem dizer que não há peças", async () => {
