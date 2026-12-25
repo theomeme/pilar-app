@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,12 +6,16 @@ import { EscolherTema } from "@/components/escolher-tema";
 import { COOKIE_TEMA, lerTema } from "@/lib/tema";
 import { Marca } from "@/components/marca";
 import { Menu } from "@/components/menu";
+import { Notificacoes } from "@/components/notificacoes";
+import { buscarPausasPendentes } from "@/lib/pausas";
 import { createClient } from "@/lib/supabase/server";
+import { confirmarPausa } from "./actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const pausas = await buscarPausasPendentes(supabase);
 
   const nome = typeof user.user_metadata?.name === "string"
     ? user.user_metadata.name.trim()
@@ -30,14 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <Menu />
           <div className="ml-auto flex h-full items-center gap-3 md:gap-5">
-            <details className="relative">
-              <summary className="grid min-h-11 min-w-10 place-items-center text-destaque" aria-label="Notificações">
-                <Bell size={21} aria-hidden="true" />
-              </summary>
-              <p className="absolute top-full right-0 z-10 w-52 rounded-lg border border-borda bg-superficie p-4 text-sm shadow-sm">
-                Nenhuma notificação nova.
-              </p>
-            </details>
+            <Notificacoes pausas={pausas} confirmarPausa={confirmarPausa} />
             <details className="relative">
               <summary className="flex min-h-11 max-w-56 items-center gap-2.5 text-sm font-bold" aria-label="Minha conta">
                 <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-nevoa text-xs text-destaque">
