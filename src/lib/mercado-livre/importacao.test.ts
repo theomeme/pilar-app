@@ -220,4 +220,32 @@ describe("importação do Mercado Livre", () => {
       mensagem: "101 anúncios entraram e 0 foram atualizados.",
     });
   });
+
+  it.each([
+    "a leitura da conta",
+    "a gravação do token renovado",
+  ])("se %s falhar, pede para tentar de novo, não para conectar", async (falha) => {
+    const error = { code: "57014", message: "canceling statement due to statement timeout" };
+    const conta = {
+      id: "conta-1",
+      user_id: "user-1",
+      id_externo: "1001",
+      refresh_token_cifrado: cifrar("token-refresh-secreto"),
+      token_expira_em: null,
+    };
+    const consulta = {
+      select: vi.fn(() => consulta),
+      update: vi.fn(() => consulta),
+      eq: vi.fn(() => consulta),
+      maybeSingle: vi.fn(async () => (falha === "a leitura da conta" ? { data: null, error } : { data: conta, error: null })),
+      then: (resolve: (valor: object) => unknown) => Promise.resolve({ data: null, error }).then(resolve),
+    };
+    const client = { from: vi.fn(() => consulta), rpc: vi.fn() };
+
+    await expect(importarAnunciosMercadoLivre(client as never, "user-1")).resolves.toEqual({
+      ok: false,
+      erro: "Não foi possível importar os anúncios. Tente de novo.",
+    });
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
 });

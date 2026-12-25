@@ -46,7 +46,12 @@ export async function importarAnunciosMercadoLivre(
   supabase: Cliente,
   userId: string,
 ): Promise<ResultadoImportacao> {
-  const token = await obterTokenValido(supabase, userId);
+  let token: Awaited<ReturnType<typeof obterTokenValido>>;
+  try {
+    token = await obterTokenValido(supabase, userId);
+  } catch {
+    return { ok: false, erro: ERRO_IMPORTACAO };
+  }
   if (!token.ok) {
     return { ok: false, erro: token.motivo === "ausente" ? ERRO_SEM_CONTA : ERRO_RECONECTAR };
   }
