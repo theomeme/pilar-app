@@ -52,6 +52,8 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 8. [0008_juntar_pecas.sql](supabase/migrations/0008_juntar_pecas.sql) cria a função que junta duas peças numa só, com um estoque e todos os anúncios.
 9. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
 
+Por último, execute [0010_permissoes_tabelas.sql](supabase/migrations/0010_permissoes_tabelas.sql), que libera as tabelas e a visão `valor_estoque` para o vendedor logado. O Supabase não faz mais isso sozinho, e a `0005` recria a visão sem essa permissão.
+
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 
 Em **Authentication → Emails**, cole [acesso.html](supabase/templates/acesso.html) nos modelos **Magic link** e **Confirm signup**, para que o e-mail traga o código além do link.

@@ -5,8 +5,11 @@ import { resolve } from "node:path";
 /**
  * Postgres em memória com as migrations do projeto, para testar o que o SQL faz
  * e não só o que ele diz. Use com `// @vitest-environment node` no topo do teste.
+ *
+ * `permissaoAutomatica: false` imita os projetos do Supabase desde 30/10/2026: tabela e
+ * view só abrem para o app com o `grant` da migration. O padrão imita os bancos anteriores.
  */
-export async function subirBanco() {
+export async function subirBanco({ permissaoAutomatica = true } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon nologin;
@@ -20,6 +23,10 @@ export async function subirBanco() {
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant all on functions to anon, authenticated;
   `);
+  if (!permissaoAutomatica) {
+    await db.exec(`alter default privileges in schema public
+      revoke select, insert, update, delete on tables from anon, authenticated`);
+  }
   const pasta = resolve(__dirname, "../../supabase/migrations");
   for (const arquivo of readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(resolve(pasta, arquivo), "utf8"));
