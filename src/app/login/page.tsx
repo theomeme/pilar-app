@@ -2,6 +2,7 @@ import { LockKeyhole, Mail } from "lucide-react";
 import { cookies } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { botaoSecundario, botaoTexto } from "@/components/estilos";
 import { Marca } from "@/components/marca";
 import {
@@ -11,6 +12,7 @@ import {
   mensagemErroLogin,
   segundosParaReenvio,
 } from "@/lib/login";
+import { createClient } from "@/lib/supabase/server";
 import { entrarComCodigo, enviarLink, usarOutroEmail } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
 import { ConfirmacaoLogin } from "./confirmacao-login";
@@ -23,6 +25,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ enviado?: string; codigo?: string; erro?: string }>;
 }) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) redirect("/painel");
+
   const { enviado, codigo, erro } = await searchParams;
   const cookieStore = await cookies();
   const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);

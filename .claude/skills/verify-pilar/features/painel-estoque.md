@@ -11,7 +11,7 @@ O Painel é a tela inicial depois do login. Mostra o valor do estoque a preço d
 
 ## How to get to it (user POV)
 
-- Logo após o login (o callback leva a `/painel`).
+- Logo após o login (que termina em `/painel`).
 - Menu `Painel` ou o logotipo `Pilar`.
 - Abrir `http://localhost:3100/`, que redireciona para `/painel`.
 

@@ -22,9 +22,10 @@ export default async function PecasPage({
     ...STATUS_CATALOGO.map(({ valor }) => contarPecas(supabase, filtros, valor)),
   ]);
 
-  const total = resultado.count ?? contagens[STATUS_CATALOGO.findIndex(({ valor }) => valor === filtros.status)]?.count ?? 0;
-  const ultima = Math.max(1, Math.ceil(total / filtros.tamanho));
-  if (filtros.pagina > ultima) redirect(urlPecas({ ...filtros, pagina: ultima }));
+  // null: a lista e a contagem falharam. Sem saber o total, a página pedida pode existir.
+  const total = resultado.count ?? contagens[STATUS_CATALOGO.findIndex(({ valor }) => valor === filtros.status)]?.count;
+  const ultima = Math.max(1, Math.ceil((total ?? 0) / filtros.tamanho));
+  if (total !== null && filtros.pagina > ultima) redirect(urlPecas({ ...filtros, pagina: ultima }));
 
   const pecas = resultado.data ?? [];
   const inicio = ((filtros.pagina - 1) * filtros.tamanho) + 1;
@@ -61,7 +62,7 @@ export default async function PecasPage({
           <FiltrosCatalogo key={urlPecas(filtros)} filtros={filtros} />
         </div>
         <div className="order-3 mt-3 flex min-h-9 items-center justify-between pl-0.5 text-sm text-suave md:hidden">
-          <span>{total} {total === 1 ? "peça" : "peças"}</span>
+          <span>{total ?? "–"} {total === 1 ? "peça" : "peças"}</span>
           <OrdenarPecas filtros={filtros} />
         </div>
 
@@ -79,9 +80,9 @@ export default async function PecasPage({
           )}
         </div>
 
-        {total > 0 && (
+        {total !== null && total > 0 && (
           <div className="order-5 flex min-h-[71px] flex-wrap items-center justify-between gap-3 pt-2 text-xs text-suave md:border-t md:border-borda md:px-6 md:pt-0">
-            <span>{inicio}–{inicio + pecas.length - 1} de {total} {total === 1 ? "peça" : "peças"}</span>
+            <span>{pecas.length > 0 && `${inicio}–${inicio + pecas.length - 1} de `}{total} {total === 1 ? "peça" : "peças"}</span>
             <div className="flex flex-wrap items-center gap-4">
               <TamanhoPagina filtros={filtros} />
               <nav aria-label="Páginas do catálogo" className="flex items-center gap-1">

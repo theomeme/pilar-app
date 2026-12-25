@@ -48,12 +48,13 @@ export async function gravarContaMercadoLivre(
     atualizada_em: agora.toISOString(),
   };
 
-  const { data: existente } = await supabase
+  const { data: existente, error: erroLeitura } = await supabase
     .from("contas_canal")
     .select("id")
     .eq("user_id", userId)
     .eq("canal", "mercado_livre")
     .maybeSingle();
+  if (erroLeitura) throw new ErroMercadoLivre("falha");
 
   const { error } = existente
     ? await supabase.from("contas_canal").update(linha).eq("id", existente.id).eq("user_id", userId)
@@ -62,8 +63,9 @@ export async function gravarContaMercadoLivre(
   if (error) throw new ErroMercadoLivre("falha");
 }
 
+/** Null quer dizer que não há conta. Se a leitura falha, lança erro. */
 async function lerConta(supabase: Cliente, userId: string): Promise<ContaMercadoLivre | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("contas_canal")
     .select(
       "id, user_id, apelido, id_externo, access_token_cifrado, refresh_token_cifrado, token_expira_em",
@@ -71,6 +73,7 @@ async function lerConta(supabase: Cliente, userId: string): Promise<ContaMercado
     .eq("user_id", userId)
     .eq("canal", "mercado_livre")
     .maybeSingle();
+  if (error) throw new ErroMercadoLivre("falha");
   return data;
 }
 

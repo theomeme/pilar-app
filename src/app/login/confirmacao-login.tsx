@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { botaoSecundario } from "@/components/estilos";
+import { aguardarConfirmacao } from "@/lib/aba-login";
 import { mensagemLinkEnviado } from "@/lib/login";
 import type { EstadoCodigo } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
@@ -22,7 +24,10 @@ export function ConfirmacaoLogin({
   reenviar: (formData: FormData) => Promise<void>;
   usarOutroEmail: () => Promise<void>;
 }) {
+  const router = useRouter();
   const [restante, setRestante] = useState(segundosIniciais);
+
+  useEffect(() => aguardarConfirmacao(() => router.replace("/painel")), [router]);
 
   useEffect(() => {
     setRestante(segundosIniciais);

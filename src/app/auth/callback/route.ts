@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (!error) {
     await limparConfirmacao();
-    return NextResponse.redirect(`${origin}/painel`);
+    return NextResponse.redirect(`${origin}/acesso-confirmado`);
   }
 
   return voltarAoLogin(
