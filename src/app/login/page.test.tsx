@@ -22,11 +22,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser } }) }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("./actions", () => ({
+  entrarComCodigo: vi.fn(async () => undefined),
   enviarLink: vi.fn(async () => undefined),
   usarOutroEmail: vi.fn(async () => undefined),
 }));
 
-async function renderLogin(params: { enviado?: string; erro?: string } = {}) {
+async function renderLogin(params: { enviado?: string; codigo?: string; erro?: string } = {}) {
   const { default: LoginPage } = await import("./page");
   render(await LoginPage({ searchParams: Promise.resolve(params) }));
 }
@@ -62,12 +63,49 @@ describe("Login", () => {
 
     expect(
       screen.getByText(
-        "Enviamos um link de acesso para vendedor@pilar.test. Abra o e-mail neste mesmo navegador.",
+        "Enviamos um link de acesso para vendedor@pilar.test. Abra o link neste mesmo navegador ou digite o código.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Reenviar link/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Usar outro e-mail" })).toBeInTheDocument();
     expect(screen.queryByLabelText("E-mail")).not.toBeInTheDocument();
+  });
+
+  it("aceita o código na confirmação, sem pedir o e-mail de novo", async () => {
+    cookieStore.get.mockImplementation((nome: string) => {
+      if (nome === "pilar_email_login") return { value: "vendedor@pilar.test" };
+      if (nome === "pilar_login_reenvio_em") return { value: String(Date.now()) };
+      return undefined;
+    });
+
+    await renderLogin({ enviado: "1" });
+
+    const codigo = screen.getByLabelText("Código");
+    expect(codigo).toHaveAttribute("inputmode", "numeric");
+    expect(codigo).toHaveAttribute("autocomplete", "one-time-code");
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+    expect(screen.getByText(/Se o e-mail não trouxer um código, use o link/)).toBeInTheDocument();
+  });
+
+  it("oferece o código a quem pediu o acesso em outro aparelho", async () => {
+    await renderLogin();
+    expect(screen.getByRole("link", { name: "Já tenho um código" })).toHaveAttribute(
+      "href",
+      "/login?codigo=1",
+    );
+  });
+
+  it("pede e-mail e código quando este navegador não fez o pedido", async () => {
+    await renderLogin({ codigo: "1" });
+    expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
+    expect(screen.getByLabelText("Código")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Receber link de acesso" })).not.toBeInTheDocument();
+  });
+
+  it("não mostra e-mail nenhum na confirmação depois que o cookie foi apagado", async () => {
+    await renderLogin({ enviado: "1" });
+    expect(screen.queryByText(/Enviamos um link de acesso/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receber link de acesso" })).toBeInTheDocument();
   });
 
   it("mostra o limite por hora em português", async () => {

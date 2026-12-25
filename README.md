@@ -8,7 +8,7 @@ O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do 
 
 | Área | Disponível no MVP |
 | --- | --- |
-| Acesso | Login por link enviado ao e-mail do vendedor |
+| Acesso | Login por link ou código enviado ao e-mail do vendedor |
 | Catálogo | Cadastro, edição e exclusão de peças com título, SKU, quantidade e custo unitário |
 | Enjoei | Vínculo com o anúncio e registro manual da venda |
 | Painel | Quantidade de peças e valor total do estoque a preço de venda |
@@ -48,6 +48,8 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 6. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
+
+Em **Authentication → Emails**, cole [acesso.html](supabase/templates/acesso.html) nos modelos **Magic link** e **Confirm signup**, para que o e-mail traga o código além do link.
 
 ### 3. Configure o ambiente local
 

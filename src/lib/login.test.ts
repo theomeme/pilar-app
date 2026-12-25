@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   classificarErroCallback,
   classificarErroEnvio,
+  classificarErroCodigo,
   emailDoCookie,
+  lerCodigo,
   mensagemErroLogin,
   mensagemLinkEnviado,
   segundosParaReenvio,
@@ -16,7 +18,7 @@ import {
 describe("login", () => {
   it("monta a mensagem de link enviado com o e-mail", () => {
     expect(mensagemLinkEnviado("vendedor@pilar.test")).toBe(
-      "Enviamos um link de acesso para vendedor@pilar.test. Abra o e-mail neste mesmo navegador.",
+      "Enviamos um link de acesso para vendedor@pilar.test. Abra o link neste mesmo navegador ou digite o código.",
     );
   });
 
@@ -91,5 +93,23 @@ describe("login", () => {
     expect(emailDoCookie(" vendedor@pilar.test ")).toBe("vendedor@pilar.test");
     expect(emailDoCookie("sem-arroba")).toBe("");
     expect(emailDoCookie(undefined)).toBe("");
+  });
+
+  it("lê o código com espaços e nos tamanhos que o Supabase permite", () => {
+    expect(lerCodigo(" 123 456 ")).toBe("123456");
+    expect(lerCodigo("123-456")).toBe("123456");
+    expect(lerCodigo("12345678")).toBe("12345678");
+    expect(lerCodigo("12345")).toBe("");
+    expect(lerCodigo("12345678901")).toBe("");
+    expect(lerCodigo("abc123456")).toBe("");
+  });
+
+  it("separa código errado de vencido pela hora do envio", () => {
+    const agora = 1_700_000_000_000;
+    const erro = { code: "otp_expired", status: 403 };
+    expect(classificarErroCodigo(erro, agora - 3_599_000, agora)).toBe("errado");
+    expect(classificarErroCodigo(erro, agora - 3_600_000, agora)).toBe("vencido");
+    expect(classificarErroCodigo(erro, 0, agora)).toBe("recusado");
+    expect(classificarErroCodigo(erro, Number.NaN, agora)).toBe("recusado");
   });
 });

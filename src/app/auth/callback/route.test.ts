@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createClient = vi.fn();
 const exchangeCodeForSession = vi.fn();
+const cookieStore = { set: vi.fn() };
 
+vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }));
 
 function pedido(url: string, cookie?: string) {
@@ -34,6 +36,11 @@ describe("callback do login", () => {
     expect(resposta.status).toBe(307);
     expect(resposta.headers.get("location")).toBe("http://localhost:3000/acesso-confirmado");
     expect(exchangeCodeForSession).toHaveBeenCalledWith("abc");
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      "pilar_email_login",
+      "",
+      expect.objectContaining({ maxAge: 0 }),
+    );
   });
 
   it("pede o mesmo navegador quando o callback chega sem verificador PKCE", async () => {

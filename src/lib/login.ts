@@ -1,6 +1,9 @@
-/** Mensagens e classificação dos erros de login por link no e-mail. */
+/** Mensagens e classificação dos erros de login por link ou código no e-mail. */
 
 export const ESPERA_REENVIO_SEGUNDOS = 60;
+
+/** Igual ao `otp_expiry` de `supabase/config.jsonc` e ao padrão do Supabase em produção. */
+export const VALIDADE_CODIGO_SEGUNDOS = 60 * 60;
 
 export const COOKIE_EMAIL_LOGIN = "pilar_email_login";
 export const COOKIE_REENVIO_LOGIN = "pilar_login_reenvio_em";
@@ -13,6 +16,15 @@ export const MENSAGEM_OUTRO_NAVEGADOR =
   "Não conseguimos concluir o login com esse link. Abra o link no mesmo navegador em que você pediu, ou peça um novo aqui.";
 export const MENSAGEM_LINK_EXPIRADO = "Esse link expirou ou já foi usado. Peça um novo abaixo.";
 
+export const MENSAGEM_CODIGO_FORMATO = "Digite o código numérico que chegou no e-mail.";
+export const MENSAGEM_CODIGO_ERRADO = "Código errado. Confira o código do e-mail mais recente.";
+export const MENSAGEM_CODIGO_VENCIDO = "Esse código venceu. Reenvie o link para receber outro.";
+export const MENSAGEM_CODIGO_RECUSADO =
+  "Código errado ou vencido. Confira o e-mail mais recente ou peça outro.";
+export const MENSAGEM_CODIGO_TENTATIVAS =
+  "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo, ou use o link do e-mail.";
+export const MENSAGEM_CODIGO_FALHA = "Não foi possível conferir o código. Tente de novo.";
+
 export type ErroAuth = {
   message?: string;
   code?: string;
@@ -22,9 +34,10 @@ export type ErroAuth = {
 
 export type FalhaEnvio = "espera" | "limite" | "falha";
 export type FalhaCallback = "navegador" | "link";
+export type FalhaCodigo = "errado" | "vencido" | "recusado" | "tentativas" | "falha";
 
 export function mensagemLinkEnviado(email: string): string {
-  return `Enviamos um link de acesso para ${email}. Abra o e-mail neste mesmo navegador.`;
+  return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador ou digite o código.`;
 }
 
 export function mensagemErroLogin(erro: string | undefined): string | null {
@@ -68,6 +81,36 @@ export function classificarErroEnvio(erro: ErroAuth): FalhaEnvio {
   }
 
   return "falha";
+}
+
+/** Só os dígitos do código, ou vazio se não parecer um. O Supabase permite de 6 a 10 dígitos. */
+export function lerCodigo(valor: string): string {
+  const codigo = valor.replace(/[\s-]/g, "");
+  return /^\d{6,10}$/.test(codigo) ? codigo : "";
+}
+
+/**
+ * O Auth responde `otp_expired` tanto para código errado quanto para vencido. A hora
+ * do envio separa os dois casos; sem ela (código digitado em outro navegador), a
+ * mensagem cobre ambos.
+ */
+export function classificarErroCodigo(
+  erro: ErroAuth,
+  enviadoEmMs: number,
+  agora = Date.now(),
+): FalhaCodigo {
+  if (erro.status === 429 || erro.code === "over_request_rate_limit") return "tentativas";
+  if (erro.code !== "otp_expired") return "falha";
+  if (!Number.isFinite(enviadoEmMs) || enviadoEmMs <= 0) return "recusado";
+  return agora - enviadoEmMs >= VALIDADE_CODIGO_SEGUNDOS * 1000 ? "vencido" : "errado";
+}
+
+export function mensagemErroCodigo(falha: FalhaCodigo): string {
+  if (falha === "errado") return MENSAGEM_CODIGO_ERRADO;
+  if (falha === "vencido") return MENSAGEM_CODIGO_VENCIDO;
+  if (falha === "recusado") return MENSAGEM_CODIGO_RECUSADO;
+  if (falha === "tentativas") return MENSAGEM_CODIGO_TENTATIVAS;
+  return MENSAGEM_CODIGO_FALHA;
 }
 
 export function temVerificadorPkce(

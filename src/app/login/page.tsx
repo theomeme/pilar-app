@@ -1,7 +1,9 @@
 import { LockKeyhole, Mail } from "lucide-react";
 import { cookies } from "next/headers";
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { botaoSecundario, botaoTexto } from "@/components/estilos";
 import { Marca } from "@/components/marca";
 import {
   COOKIE_EMAIL_LOGIN,
@@ -11,22 +13,23 @@ import {
   segundosParaReenvio,
 } from "@/lib/login";
 import { createClient } from "@/lib/supabase/server";
-import { enviarLink, usarOutroEmail } from "./actions";
+import { entrarComCodigo, enviarLink, usarOutroEmail } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
 import { ConfirmacaoLogin } from "./confirmacao-login";
+import { FormCodigo } from "./form-codigo";
 
 export const metadata = { title: "Entrar · Pilar" };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ enviado?: string; erro?: string }>;
+  searchParams: Promise<{ enviado?: string; codigo?: string; erro?: string }>;
 }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (user) redirect("/painel");
 
-  const { enviado, erro } = await searchParams;
+  const { enviado, codigo, erro } = await searchParams;
   const cookieStore = await cookies();
   const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
   const enviadoEm = Number(cookieStore.get(COOKIE_REENVIO_LOGIN)?.value ?? 0);
@@ -65,10 +68,21 @@ export default async function LoginPage({
               <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Confira seu e-mail</h1>
               <ConfirmacaoLogin
                 email={email}
+                enviadoEm={enviadoEm}
                 segundosIniciais={segundosParaReenvio(enviadoEm)}
+                entrar={entrarComCodigo}
                 reenviar={enviarLink}
                 usarOutroEmail={usarOutroEmail}
               />
+            </>
+          ) : codigo === "1" ? (
+            <>
+              <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Entrar com código</h1>
+              <p className="mt-3 mb-10 text-sm leading-relaxed text-suave md:text-base">
+                Informe o e-mail em que você recebeu o código.
+              </p>
+              <FormCodigo entrar={entrarComCodigo} />
+              <Link href="/login" className={`${botaoSecundario} mt-3 w-full`}>Pedir outro e-mail</Link>
             </>
           ) : (
             <>
@@ -95,6 +109,7 @@ export default async function LoginPage({
                   Use o link para entrar sem senha.
                 </p>
               </form>
+              <Link href="/login?codigo=1" className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
             </>
           )}
         </div>

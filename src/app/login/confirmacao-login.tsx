@@ -2,19 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { botao, botaoSecundario } from "@/components/estilos";
+import { botaoSecundario } from "@/components/estilos";
 import { aguardarConfirmacao } from "@/lib/aba-login";
 import { mensagemLinkEnviado } from "@/lib/login";
+import type { EstadoCodigo } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
+import { FormCodigo } from "./form-codigo";
 
 export function ConfirmacaoLogin({
   email,
+  enviadoEm,
   segundosIniciais,
+  entrar,
   reenviar,
   usarOutroEmail,
 }: {
   email: string;
+  enviadoEm: number;
   segundosIniciais: number;
+  entrar: (estado: EstadoCodigo, formData: FormData) => Promise<EstadoCodigo>;
   reenviar: (formData: FormData) => Promise<void>;
   usarOutroEmail: () => Promise<void>;
 }) {
@@ -42,12 +48,14 @@ export function ConfirmacaoLogin({
       <p role="status" className="mb-5 break-words text-suave">
         {mensagemLinkEnviado(email)}
       </p>
+      {/* A chave descarta o código e o erro antigos quando sai um e-mail novo. */}
+      <FormCodigo key={enviadoEm} entrar={entrar} email={email} enviadoEm={enviadoEm} />
       <form action={reenviar} className="flex flex-col gap-3">
         <input type="hidden" name="email" value={email} />
         {podeReenviar ? (
-          <BotaoEnviarLink rotulo="Reenviar link" />
+          <BotaoEnviarLink rotulo="Reenviar link" estilo={botaoSecundario} />
         ) : (
-          <button type="submit" disabled className={`${botao} w-full`}>
+          <button type="submit" disabled className={`${botaoSecundario} w-full`}>
             Reenviar link em {restante} s
           </button>
         )}
