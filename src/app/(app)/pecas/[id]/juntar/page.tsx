@@ -16,13 +16,14 @@ export const metadata = { title: "Juntar peças · Pilar" };
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
-async function buscarPeca(supabase: Cliente, id: string): Promise<PecaDaJuncao | null> {
-  const { data } = await supabase
+async function buscarPeca(supabase: Cliente, id: string): Promise<{ peca: PecaDaJuncao | null; falhou: boolean }> {
+  const { data: peca, error } = await supabase
     .from("produtos")
     .select("id, titulo, sku, quantidade, custo_centavos, anuncios(id, canal, status, url, id_externo)")
     .eq("id", id)
     .maybeSingle();
-  return data;
+  // 22P02: o id da URL não é um uuid, então a peça não existe.
+  return { peca, falhou: !!error && error.code !== "22P02" };
 }
 
 export default async function JuntarPage({
@@ -34,15 +35,27 @@ export default async function JuntarPage({
 }) {
   const [{ id }, parametros] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
-  const peca = await buscarPeca(supabase, id);
+  const { peca, falhou } = await buscarPeca(supabase, id);
+  if (falhou) return <FalhaAoCarregar voltar={`/pecas/${id}`} rotulo="Voltar para a peça" />;
   if (!peca) notFound();
 
   if (typeof parametros.com === "string" && parametros.com !== id) {
     const escolhida = await buscarPeca(supabase, parametros.com);
-    if (!escolhida) notFound();
-    return <Comparacao supabase={supabase} sai={peca} fica={escolhida} />;
+    if (escolhida.falhou) return <FalhaAoCarregar voltar={`/pecas/${id}/juntar`} rotulo="Escolher outra peça" />;
+    if (!escolhida.peca) notFound();
+    return <Comparacao supabase={supabase} sai={peca} fica={escolhida.peca} />;
   }
   return <Escolha supabase={supabase} peca={peca} busca={lerFiltros(parametros).busca} />;
+}
+
+function FalhaAoCarregar({ voltar, rotulo }: { voltar: string; rotulo: string }) {
+  return (
+    <>
+      <Link href={voltar} className={linkAcao}><ArrowLeft size={17} aria-hidden="true" /> {rotulo}</Link>
+      <h1 className={`mt-4 ${titulo}`}>Juntar peças</h1>
+      <p role="alert" className="mt-2 text-sm text-erro">Não foi possível carregar as peças. Tente novamente.</p>
+    </>
+  );
 }
 
 async function Escolha({ supabase, peca, busca }: { supabase: Cliente; peca: PecaDaJuncao; busca: string }) {
@@ -108,14 +121,17 @@ async function Escolha({ supabase, peca, busca }: { supabase: Cliente; peca: Pec
   );
 }
 
-async function teveVenda(supabase: Cliente, anuncios: AnuncioDaJuncao[]): Promise<boolean> {
+/** Devolve null quando a consulta falha: sem saber das vendas, não dá para prever o estoque. */
+async function teveVenda(supabase: Cliente, anuncios: AnuncioDaJuncao[]): Promise<boolean | null> {
   if (!anuncios.length) return false;
-  const { data } = await supabase.from("pedidos").select("id").in("anuncio_id", anuncios.map(({ id }) => id)).limit(1);
-  return Boolean(data?.length);
+  const { data, error } = await supabase.from("pedidos").select("id").in("anuncio_id", anuncios.map(({ id }) => id)).limit(1);
+  return error ? null : Boolean(data?.length);
 }
 
 async function Comparacao({ supabase, sai, fica }: { supabase: Cliente; sai: PecaDaJuncao; fica: PecaDaJuncao }) {
-  const { anuncios, enjoeiDescartado, confirmarEstoque } = preverJuncao(sai, fica, await teveVenda(supabase, sai.anuncios));
+  const saiTeveVenda = await teveVenda(supabase, sai.anuncios);
+  if (saiTeveVenda === null) return <FalhaAoCarregar voltar={`/pecas/${sai.id}/juntar`} rotulo="Escolher outra peça" />;
+  const { anuncios, enjoeiDescartado, confirmarEstoque } = preverJuncao(sai, fica, saiTeveVenda);
   const ativos = [...new Set(anuncios.filter(({ status }) => status === "ativo").map(({ canal }) => nomeCanal(canal)))];
 
   return (

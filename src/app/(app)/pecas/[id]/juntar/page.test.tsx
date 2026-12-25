@@ -22,11 +22,13 @@ const enjoei = { id: "a-enjoei", canal: "enjoei", status: "ativo", url: "https:/
 const importada: PecaDaJuncao = { id: "importada", titulo: "Jaqueta Jeans Vintage", sku: null, quantidade: 10, custo_centavos: 0, anuncios: [ml] };
 const manual: PecaDaJuncao = { id: "manual", titulo: "Jaqueta jeans", sku: "JAQ-1", quantidade: 1, custo_centavos: 3590, anuncios: [enjoei] };
 
-function comPecas(pecas: PecaDaJuncao[], vendas: { id: string }[] = []) {
+/** `erros` faz falhar a consulta da peça com aquele id, ou a de vendas, na chave "pedidos". */
+function comPecas(pecas: PecaDaJuncao[], vendas: { id: string }[] = [], erros: Record<string, { code: string }> = {}) {
+  const responder = (chave: string, data: unknown) => erros[chave] ? { data: null, error: erros[chave] } : { data, error: null };
   createClient.mockResolvedValue({
     from: (tabela: string) => tabela === "pedidos"
-      ? { select: () => ({ in: () => ({ limit: async () => ({ data: vendas }) }) }) }
-      : { select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () => ({ data: pecas.find((peca) => peca.id === id) ?? null }) }) }) },
+      ? { select: () => ({ in: () => ({ limit: async () => responder("pedidos", vendas) }) }) }
+      : { select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () => responder(id, pecas.find((peca) => peca.id === id) ?? null) }) }) },
   });
 }
 
@@ -103,5 +105,35 @@ describe("Juntar peças", () => {
   it("responde 404 para peça que não é do vendedor", async () => {
     await expect(abrir({}, "de-outro")).rejects.toThrow("NOT_FOUND");
     await expect(abrir({ com: "de-outro" })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("responde 404 para endereço que não é de uma peça", async () => {
+    comPecas([importada], [], { "nao-e-uuid": { code: "22P02" } });
+
+    await expect(abrir({}, "nao-e-uuid")).rejects.toThrow("NOT_FOUND");
+    await expect(abrir({ com: "nao-e-uuid" })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("avisa quando a consulta da peça falha, em vez de responder que ela não existe", async () => {
+    comPecas([importada, manual], [], { importada: { code: "57014" } });
+    await abrir();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar as peças. Tente novamente.");
+    expect(screen.getByRole("link", { name: "Voltar para a peça" })).toHaveAttribute("href", "/pecas/importada");
+    expect(listarPecas).not.toHaveBeenCalled();
+  });
+
+  // Peça escolhida: sem conexão, o código do erro vem vazio. Vendas: sem elas, o estoque previsto pode estar errado.
+  it.each([
+    ["da peça escolhida", { manual: { code: "" } }],
+    ["das vendas", { pedidos: { code: "57014" } }],
+  ])("não deixa juntar quando a consulta %s falha", async (_, erros: Record<string, { code: string }>) => {
+    comPecas([importada, manual], [], erros);
+    await abrir({ com: "manual" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar as peças. Tente novamente.");
+    expect(screen.getByRole("link", { name: "Escolher outra peça" })).toHaveAttribute("href", "/pecas/importada/juntar");
+    expect(screen.queryByRole("region", { name: "Como a peça vai ficar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Juntar peças" })).not.toBeInTheDocument();
   });
 });
