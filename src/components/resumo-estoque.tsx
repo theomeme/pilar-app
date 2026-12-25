@@ -9,7 +9,8 @@ import { textoPecasEmEstoque, textoPecasSemPreco } from "@/lib/estoque";
 type Estoque = {
   valor: number;
   quantidade: number;
-  comPreco: number;
+  /** null: a contagem de peças falhou. */
+  comPreco: number | null;
   semPreco: number;
 };
 
