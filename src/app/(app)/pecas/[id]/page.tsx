@@ -23,11 +23,21 @@ export default async function PecaPage({
   const { id } = await params;
   const juntada = (await searchParams)?.juntada === "1";
   const supabase = await createClient();
-  const { data: peca } = await supabase
+  const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(id, canal, url, status, id_externo, preco_centavos)")
+    .select("id, titulo, sku, quantidade, custo_centavos, atualizado_em, anuncios(id, canal, url, status, id_externo, preco_centavos)")
     .eq("id", id)
     .maybeSingle();
+  // 22P02: o id da URL não é um uuid, então a peça não existe.
+  if (erroPeca && erroPeca.code !== "22P02") {
+    return (
+      <>
+        <Link href="/pecas" className={linkAcao}><ArrowLeft size={17} aria-hidden="true" /> Peças</Link>
+        <h1 className={`mt-4 ${titulo}`}>Peça</h1>
+        <p role="alert" className="mt-2 text-sm text-erro">Não foi possível carregar a peça. Tente novamente.</p>
+      </>
+    );
+  }
   if (!peca) notFound();
 
   const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
@@ -56,7 +66,7 @@ export default async function PecaPage({
 
       <div className="grid items-start gap-6 md:grid-cols-[2.06fr_1fr]">
         <PecaForm
-          action={atualizarPeca.bind(null, peca.id)}
+          action={atualizarPeca.bind(null, peca.id, peca.atualizado_em)}
           rotulo="Salvar alterações"
           valores={{
             titulo: peca.titulo,
@@ -88,6 +98,7 @@ export default async function PecaPage({
               quantidade={peca.quantidade}
               preco={enjoei.preco_centavos ?? null}
               venda={ultimaVenda?.data}
+              erroVenda={Boolean(ultimaVenda?.error)}
             />
           )}
         </aside>

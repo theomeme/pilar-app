@@ -31,4 +31,13 @@ describe("textoImportacao", () => {
     expect(textoImportacao(2, 0)).toBe("2 anúncios entraram e 0 foram atualizados.");
     expect(textoImportacao(1, 1)).toBe("1 anúncio entrou e 1 foi atualizado.");
   });
+
+  it("avisa quando algum anúncio ficou de fora", () => {
+    expect(textoImportacao(416, 0, 1)).toBe(
+      "416 anúncios entraram e 0 foram atualizados. 1 ficou de fora. Tente importar de novo.",
+    );
+    expect(textoImportacao(1, 2, 7)).toBe(
+      "1 anúncio entrou e 2 foram atualizados. 7 ficaram de fora. Tente importar de novo.",
+    );
+  });
 });

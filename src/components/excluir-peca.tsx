@@ -1,28 +1,14 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useActionState, useState } from "react";
+import type { Estado } from "@/app/(app)/pecas/actions";
 import { Dialogo } from "./dialogo";
 import { botaoPerigo, botaoTexto } from "./estilos";
 
-function ConfirmarExclusao() {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" disabled={pending} className={botaoPerigo}>
-      {pending ? "Excluindo..." : "Excluir"}
-    </button>
-  );
-}
-
-export function ExcluirPeca({
-  action,
-  titulo,
-}: {
-  action: (formData: FormData) => void | Promise<void>;
-  titulo: string;
-}) {
+export function ExcluirPeca({ action, titulo }: { action: () => Promise<Estado>; titulo: string }) {
   const [aberto, setAberto] = useState(false);
+  const [estado, enviar, enviando] = useActionState(() => action(), undefined);
 
   return (
     <>
@@ -41,13 +27,17 @@ export function ExcluirPeca({
         <Dialogo
           titulo={`Excluir ${titulo}?`}
           descricao="Esta exclusão não tem volta. A peça some do catálogo e não dá para recuperá-la."
+          ocupado={enviando}
           fechar={() => setAberto(false)}
         >
-          <form action={action} className="mt-5 flex flex-wrap justify-end gap-3">
-            <button data-foco-inicial type="button" className={botaoTexto} onClick={() => setAberto(false)}>
+          {estado?.erro && <p role="alert" className="mt-3 text-sm text-erro">{estado.erro}</p>}
+          <form action={enviar} className="mt-5 flex flex-wrap justify-end gap-3">
+            <button data-foco-inicial type="button" disabled={enviando} className={botaoTexto} onClick={() => setAberto(false)}>
               Cancelar
             </button>
-            <ConfirmarExclusao />
+            <button type="submit" disabled={enviando} className={botaoPerigo}>
+              {enviando ? "Excluindo..." : "Excluir"}
+            </button>
           </form>
         </Dialogo>
       )}

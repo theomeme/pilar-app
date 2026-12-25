@@ -2,7 +2,6 @@ import type { createClient } from "@/lib/supabase/server";
 import { textoImportacao } from "@/lib/estoque";
 import { buscarAnunciosDoVendedor, type AnuncioMl } from "./anuncios";
 import { obterTokenValido } from "./conta";
-import { ErroMercadoLivre } from "./oauth";
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
@@ -11,14 +10,21 @@ export type ResultadoImportacao =
   | { ok: false; erro: string };
 
 export const ERRO_IMPORTACAO = "Não foi possível importar os anúncios. Tente de novo.";
+export const ERRO_SEM_ANUNCIOS =
+  "Esta conta não tem anúncio ativo ou pausado no Mercado Livre. Confira se é a conta certa.";
 export const ERRO_SEM_CONTA = "Conecte o Mercado Livre para importar os anúncios.";
 export const ERRO_RECONECTAR = "Conecte o Mercado Livre de novo.";
+
+const GRAVACOES_POR_VEZ = 10;
+
+type Gravacao = "criado" | "atualizado" | "ignorado" | "falhou";
 
 async function gravarAnuncio(
   supabase: Cliente,
   contaId: string,
   anuncio: AnuncioMl,
-): Promise<"criado" | "atualizado" | "ignorado"> {
+  codigosDeErro: Set<string>,
+): Promise<Gravacao> {
   const { data, error } = await supabase.rpc("importar_anuncio_mercado_livre", {
     p_conta_id: contaId,
     p_id_externo: anuncio.id,
@@ -28,44 +34,65 @@ async function gravarAnuncio(
     p_quantidade: anuncio.quantidade,
     p_status: anuncio.status,
   });
-  if (error) throw new ErroMercadoLivre("falha");
+  if (error) {
+    codigosDeErro.add(error.code || "sem código");
+    return "falhou";
+  }
   if (data === "criado" || data === "atualizado" || data === "ignorado") return data;
-  throw new ErroMercadoLivre("falha");
+  return "falhou";
 }
 
 export async function importarAnunciosMercadoLivre(
   supabase: Cliente,
   userId: string,
 ): Promise<ResultadoImportacao> {
-  const token = await obterTokenValido(supabase, userId);
+  let token: Awaited<ReturnType<typeof obterTokenValido>>;
+  try {
+    token = await obterTokenValido(supabase, userId);
+  } catch {
+    return { ok: false, erro: ERRO_IMPORTACAO };
+  }
   if (!token.ok) {
     return { ok: false, erro: token.motivo === "ausente" ? ERRO_SEM_CONTA : ERRO_RECONECTAR };
   }
 
-  let anuncios: AnuncioMl[];
+  let busca: Awaited<ReturnType<typeof buscarAnunciosDoVendedor>>;
   try {
     // Busca tudo antes de gravar: se a API falhar, o estoque existente permanece.
-    anuncios = await buscarAnunciosDoVendedor(token.idExterno, token.accessToken);
+    busca = await buscarAnunciosDoVendedor(token.idExterno, token.accessToken);
   } catch {
     return { ok: false, erro: ERRO_IMPORTACAO };
   }
 
-  let entraram = 0;
-  let atualizados = 0;
-  try {
-    for (const anuncio of anuncios) {
-      const resultado = await gravarAnuncio(supabase, token.contaId, anuncio);
-      if (resultado === "criado") entraram += 1;
-      if (resultado === "atualizado") atualizados += 1;
-    }
-  } catch {
-    return { ok: false, erro: ERRO_IMPORTACAO };
+  const { encontrados, anuncios } = busca;
+  const total: Record<Gravacao, number> = { criado: 0, atualizado: 0, ignorado: 0, falhou: 0 };
+  const codigosDeErro = new Set<string>();
+  for (let i = 0; i < anuncios.length; i += GRAVACOES_POR_VEZ) {
+    const gravacoes = await Promise.all(
+      anuncios
+        .slice(i, i + GRAVACOES_POR_VEZ)
+        .map((anuncio) => gravarAnuncio(supabase, token.contaId, anuncio, codigosDeErro)),
+    );
+    for (const gravacao of gravacoes) total[gravacao] += 1;
+  }
+
+  const semDados = encontrados - anuncios.length;
+  const deFora = semDados + total.falhou;
+  if (deFora > 0) {
+    const codigos = [...codigosDeErro].join(", ") || "nenhum";
+    console.error(
+      `Importação do Mercado Livre: ${deFora} de ${encontrados} anúncios de fora (sem dados: ${semDados}, falha ao gravar: ${total.falhou}, códigos do banco: ${codigos}).`,
+    );
+  }
+
+  if (total.criado + total.atualizado === 0) {
+    return { ok: false, erro: deFora > 0 ? ERRO_IMPORTACAO : ERRO_SEM_ANUNCIOS };
   }
 
   return {
     ok: true,
-    mensagem: textoImportacao(entraram, atualizados),
-    entraram,
-    atualizados,
+    mensagem: textoImportacao(total.criado, total.atualizado, deFora),
+    entraram: total.criado,
+    atualizados: total.atualizado,
   };
 }

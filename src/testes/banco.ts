@@ -1,50 +1,48 @@
+import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-
-const MIGRATIONS = resolve(__dirname, "../../supabase/migrations");
 
 /**
- * Postgres de verdade, em memória, com os papéis do Supabase e as migrations do
- * repositório aplicadas em ordem. Serve para testar o que o SQL faz, e não o texto dele.
+ * Postgres em memória com as migrations do projeto, para testar o que o SQL faz
+ * e não só o que ele diz. Use com `// @vitest-environment node` no topo do teste.
  */
 export async function subirBanco() {
   const db = new PGlite();
   await db.exec(`
-    create role anon nologin noinherit;
-    create role authenticated nologin noinherit;
-    create role service_role nologin noinherit bypassrls;
+    create role anon nologin;
+    create role authenticated nologin;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$
-      select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
-    grant usage on schema auth, public to anon, authenticated, service_role;
-    grant execute on function auth.uid() to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+    grant usage on schema auth, public to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant all on functions to anon, authenticated;
   `);
-  for (const arquivo of readdirSync(MIGRATIONS).filter((nome) => nome.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(resolve(MIGRATIONS, arquivo), "utf8"));
+  const pasta = resolve(__dirname, "../../supabase/migrations");
+  for (const arquivo of readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).sort()) {
+    await db.exec(readFileSync(resolve(pasta, arquivo), "utf8"));
   }
 
-  type Linha = Record<string, unknown>;
-
-  /** Consulta como o PostgREST faz: papel e JWT do vendedor, com a RLS valendo. */
-  async function como<T = Linha>(usuario: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
-    return db.transaction(async (tx) => {
-      const papel = usuario ? "authenticated" : "anon";
-      await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: usuario ?? undefined, role: papel })]);
-      await tx.exec(`set local role ${papel}`);
-      return (await tx.query<T>(sql, params)).rows;
-    });
-  }
-
-  /** Consulta sem RLS, só para preparar e conferir. */
-  async function conferir<T = Linha>(sql: string, params: unknown[] = []): Promise<T[]> {
-    return (await db.query<T>(sql, params)).rows;
-  }
-
-  return { como, conferir, fechar: () => db.close() };
+  return {
+    /** Consulta sem RLS, para conferir o resultado por fora. */
+    async conferir<Linha>(sql: string, params: unknown[] = []) {
+      return (await db.query<Linha>(sql, params)).rows;
+    },
+    async criarVendedor() {
+      const id = crypto.randomUUID();
+      await db.query("insert into auth.users values ($1)", [id]);
+      return id;
+    },
+    /** Consulta com o papel e a RLS do vendedor, ou de visitante quando ele é null. */
+    async como<Linha>(vendedor: string | null, sql: string, params: unknown[] = []) {
+      return db.transaction(async (tx) => {
+        await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [vendedor ?? ""]);
+        await tx.exec(`set local role ${vendedor ? "authenticated" : "anon"}`);
+        return (await tx.query<Linha>(sql, params)).rows;
+      });
+    },
+    fechar: () => db.close(),
+  };
 }

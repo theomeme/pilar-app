@@ -13,7 +13,8 @@ function clienteMemoria(inicial: Linha | null) {
   const encadear = () => builder;
   builder.select = vi.fn(encadear);
   builder.eq = vi.fn(encadear);
-  builder.maybeSingle = vi.fn(async () => ({ data: linha }));
+  const maybeSingle = vi.fn(async () => ({ data: linha }));
+  builder.maybeSingle = maybeSingle;
   builder.insert = vi.fn(async (dados: Linha) => {
     linha = { id: "conta-1", ...dados };
     return { error: null };
@@ -28,6 +29,11 @@ function clienteMemoria(inicial: Linha | null) {
 
   return {
     updates,
+    /** A próxima leitura da conta volta com `error`, como o cliente do Supabase faz. */
+    falharProximaLeitura() {
+      const error = { code: "57014", message: "canceling statement due to statement timeout" };
+      maybeSingle.mockResolvedValueOnce({ data: null, error } as never);
+    },
     get linha() {
       return linha;
     },
@@ -213,5 +219,49 @@ describe("conta do Mercado Livre", () => {
     const resultado = await obterTokenValido(memoria.client as never, "user-1");
     expect(resultado).toEqual({ ok: false, motivo: "reconectar" });
     expect(JSON.stringify(resultado)).not.toContain("isto-nao-e-um-token-cifrado");
+  });
+
+  describe("quando a leitura da conta falha", () => {
+    const conta = () => ({
+      id: "conta-1",
+      user_id: "user-1",
+      apelido: "APELIDO",
+      id_externo: "99",
+      access_token_cifrado: cifrar("acesso-atual"),
+      refresh_token_cifrado: cifrar("refresh-atual"),
+      token_expira_em: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+
+    it("conectar outra conta do Mercado Livre não grava uma segunda linha", async () => {
+      const memoria = clienteMemoria(conta());
+      memoria.falharProximaLeitura();
+
+      const outra = { access_token: "acesso", refresh_token: "refresh", expires_in: 21600, user_id: 77 };
+      await expect(
+        gravarContaMercadoLivre(memoria.client as never, "user-1", outra, "OUTRA"),
+      ).rejects.toMatchObject({ codigo: "falha" });
+      expect(memoria.linha).toMatchObject({ id_externo: "99", apelido: "APELIDO" });
+    });
+
+    it("não responde que falta conectar, e a próxima tentativa funciona", async () => {
+      const memoria = clienteMemoria(conta());
+      memoria.falharProximaLeitura();
+
+      await expect(obterTokenValido(memoria.client as never, "user-1")).rejects.toMatchObject({ codigo: "falha" });
+      await expect(obterTokenValido(memoria.client as never, "user-1")).resolves.toMatchObject({ ok: true });
+    });
+
+    it("depois de um invalid_grant, não pede para conectar de novo", async () => {
+      const memoria = clienteMemoria({ ...conta(), token_expira_em: new Date(Date.now() - 1000).toISOString() });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          memoria.falharProximaLeitura();
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
+        }),
+      );
+
+      await expect(obterTokenValido(memoria.client as never, "user-1")).rejects.toMatchObject({ codigo: "falha" });
+    });
   });
 });
