@@ -25,11 +25,12 @@ export function AnunciosVinculados({ anuncios }: { anuncios: AnuncioVinculado[] 
               <IdentidadeCanal canal={anuncio.canal} tamanho={38} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">{nomeCanal(anuncio.canal)}</p>
-                {anuncio.id_externo ? (
+                {anuncio.id_externo && (
                   <p className="break-words text-xs text-suave">{anuncio.id_externo}</p>
-                ) : anuncio.canal === "enjoei" && anuncio.url ? (
+                )}
+                {anuncio.url && (
                   <a href={anuncio.url} target="_blank" rel="noreferrer" className={`${linkAcao} text-xs`}>Abrir anúncio</a>
-                ) : null}
+                )}
               </div>
               <span className={anuncio.status === "ativo" ? selo.sucesso : selo.neutro}>
                 {nomeStatusAnuncio(anuncio.status)}
