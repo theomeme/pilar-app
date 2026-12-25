@@ -1,10 +1,15 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { avisarConfirmacao } from "@/lib/aba-login";
 import { ConfirmacaoLogin } from "./confirmacao-login";
+
+const router = { replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 describe("ConfirmacaoLogin", () => {
   afterEach(() => {
     vi.useRealTimers();
+    router.replace.mockClear();
   });
 
   it("mantém Reenviar link desabilitado e mostra quanto falta", () => {
@@ -59,5 +64,36 @@ describe("ConfirmacaoLogin", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Usar outro e-mail" }));
     expect(usarOutroEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("entra no painel quando o acesso é confirmado em outra aba", async () => {
+    render(
+      <ConfirmacaoLogin
+        email="vendedor@pilar.test"
+        segundosIniciais={60}
+        reenviar={vi.fn(async () => undefined)}
+        usarOutroEmail={vi.fn(async () => undefined)}
+      />,
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+
+    expect(await avisarConfirmacao()).toBe(true);
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/painel"));
+  });
+
+  it("para de esperar a confirmação depois que sai da tela", async () => {
+    const { unmount } = render(
+      <ConfirmacaoLogin
+        email="vendedor@pilar.test"
+        segundosIniciais={60}
+        reenviar={vi.fn(async () => undefined)}
+        usarOutroEmail={vi.fn(async () => undefined)}
+      />,
+    );
+    unmount();
+
+    expect(await avisarConfirmacao()).toBe(false);
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
