@@ -18,7 +18,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
   const supabase = await createClient();
   const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(id, canal, url, status, id_externo, preco_centavos)")
+    .select("id, titulo, sku, quantidade, custo_centavos, atualizado_em, anuncios(id, canal, url, status, id_externo, preco_centavos)")
     .eq("id", id)
     .maybeSingle();
   // 22P02: o id da URL não é um uuid, então a peça não existe.
@@ -52,7 +52,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
 
       <div className="grid items-start gap-6 md:grid-cols-[2.06fr_1fr]">
         <PecaForm
-          action={atualizarPeca.bind(null, peca.id)}
+          action={atualizarPeca.bind(null, peca.id, peca.atualizado_em)}
           rotulo="Salvar alterações"
           valores={{
             titulo: peca.titulo,

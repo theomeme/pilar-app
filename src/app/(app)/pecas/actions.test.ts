@@ -28,8 +28,8 @@ function criarCliente(user: { id: string } | null) {
   });
   builder.maybeSingle = vi.fn(async () => ({ data: null }));
   builder.single = vi.fn(async () => ({ data: { id: "peca-1" }, error: null }));
-  builder.then = (resolve: (valor: { error: null }) => unknown) =>
-    Promise.resolve({ error: null }).then(resolve);
+  builder.then = (resolve: (valor: { data: { id: string }[]; error: null }) => unknown) =>
+    Promise.resolve({ data: [{ id: "peca-1" }], error: null }).then(resolve);
 
   return {
     eqs,
@@ -60,11 +60,29 @@ describe("Server Actions de peças", () => {
     createClient.mockResolvedValue(client);
     const { atualizarPeca } = await import("./actions");
 
-    await expect(atualizarPeca("peca-1", undefined, pecaForm())).resolves.toEqual({
+    await expect(atualizarPeca("peca-1", "2026-12-24T10:00:00+00:00", undefined, pecaForm())).resolves.toEqual({
       ok: "Alterações salvas.",
     });
     expect(eqs).toContainEqual(["id", "peca-1"]);
     expect(eqs).toContainEqual(["user_id", "user-1"]);
+  });
+
+  it("atualizarPeca atualiza a ficha mesmo quando só o link do Enjoei falha", async () => {
+    const { client } = criarCliente({ id: "user-1" });
+    const produtos = client.from();
+    const anuncios = criarCliente(null).client.from();
+    anuncios.then = (resolve: (valor: unknown) => unknown) =>
+      Promise.resolve({ data: null, error: { message: "falha" } }).then(resolve);
+    client.from.mockImplementation((tabela?: string) => (tabela === "anuncios" ? anuncios : produtos));
+    createClient.mockResolvedValue(client);
+    const { atualizarPeca } = await import("./actions");
+    const data = pecaForm();
+    data.set("enjoei", "https://www.enjoei.com.br/p/jaqueta");
+
+    await expect(atualizarPeca("peca-1", "2026-12-24T10:00:00+00:00", undefined, data)).resolves.toEqual({
+      erro: "As alterações foram salvas, mas o link do Enjoei não.",
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/pecas/peca-1");
   });
 
   it("excluirPeca exige login e filtra pelo user_id", async () => {
@@ -204,7 +222,7 @@ describe("link do Enjoei e falhas do banco", () => {
     const { atualizarPeca } = await import("./actions");
     const data = pecaForm();
     data.set("enjoei", link);
-    return atualizarPeca("peca-1", undefined, data);
+    return atualizarPeca("peca-1", "2026-12-24T10:00:00+00:00", undefined, data);
   }
 
   it.each([

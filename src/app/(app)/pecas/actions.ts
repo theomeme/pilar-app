@@ -86,7 +86,8 @@ export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> 
   redirect("/pecas");
 }
 
-export async function atualizarPeca(id: string, _: Estado, formData: FormData): Promise<Estado> {
+/** `versao` é o `atualizado_em` da peça que a página mostrou: toda venda e toda edição mudam esse valor. */
+export async function atualizarPeca(id: string, versao: string, _: Estado, formData: FormData): Promise<Estado> {
   const lido = lerPeca(formData);
   if ("erro" in lido) return { erro: lido.erro };
   const enjoei = lerLinkEnjoei(formData);
@@ -98,12 +99,18 @@ export async function atualizarPeca(id: string, _: Estado, formData: FormData): 
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { error } = await supabase
+  const { data: salvas, error } = await supabase
     .from("produtos")
     .update({ ...lido.dados, atualizado_em: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("atualizado_em", versao)
+    .select("id");
   if (error) return { erro: "Não foi possível salvar as alterações." };
+  if (!salvas.length) {
+    revalidatePath(`/pecas/${id}`);
+    return { erro: "Esta peça mudou depois que você abriu a página. Veja os dados atuais e refaça sua alteração." };
+  }
 
   const erroEnjoei = await salvarEnjoei(supabase, user.id, id, enjoei);
   revalidatePath("/pecas");
