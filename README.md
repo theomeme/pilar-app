@@ -14,6 +14,7 @@ O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do 
 | Painel | Quantidade de peças e valor total do estoque a preço de venda |
 | Mercado Livre | Conexão da conta e importação dos anúncios |
 | Avisos | Sino com os anúncios que o vendedor precisa pausar depois que a peça sai do estoque |
+| Peças repetidas | Junção da peça importada com a que o vendedor já tinha cadastrado, para ficar um estoque só |
 
 **Em desenvolvimento** · Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
 
@@ -48,7 +49,8 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 5. [0005_valor_estoque_preco_venda.sql](supabase/migrations/0005_valor_estoque_preco_venda.sql) grava a importação atômica e passa o valor do estoque para preço de venda × quantidade.
 6. [0006_chaves_por_vendedor.sql](supabase/migrations/0006_chaves_por_vendedor.sql) prende cada referência e cada número de venda ao vendedor da linha e protege o histórico de vendas e eventos.
 7. [0007_confirmar_pausa_manual.sql](supabase/migrations/0007_confirmar_pausa_manual.sql) cria a função do botão **Já pausei**, que marca o anúncio como pausado e conclui os eventos pendentes dele.
-8. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
+8. [0008_juntar_pecas.sql](supabase/migrations/0008_juntar_pecas.sql) cria a função que junta duas peças numa só, com um estoque e todos os anúncios.
+9. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 

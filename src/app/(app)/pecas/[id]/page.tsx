@@ -1,8 +1,8 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Combine } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AnunciosVinculados } from "@/components/anuncios-vinculados";
-import { linkAcao, titulo } from "@/components/estilos";
+import { botaoSecundario, cartao, linkAcao, subtitulo, textoSuave, titulo } from "@/components/estilos";
 import { ExcluirPeca } from "@/components/excluir-peca";
 import { SeloEstoque } from "@/components/lista-pecas";
 import { PecaForm } from "@/components/peca-form";
@@ -13,8 +13,15 @@ import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
 export const metadata = { title: "Peça · Pilar" };
 
-export default async function PecaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PecaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ juntada?: string }>;
+}) {
   const { id } = await params;
+  const juntada = (await searchParams)?.juntada === "1";
   const supabase = await createClient();
   const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
@@ -34,6 +41,7 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
   if (!peca) notFound();
 
   const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
+  const importada = peca.anuncios?.some((anuncio) => anuncio.canal === "mercado_livre");
   const ultimaVenda = enjoei && peca.quantidade === 0
     ? await supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
       .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
@@ -50,6 +58,12 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
         <ExcluirPeca action={excluirPeca.bind(null, peca.id)} titulo={peca.titulo} />
       </div>
 
+      {juntada && (
+        <p role="status" className="mb-6 rounded-lg bg-sucesso-fundo p-3.5 text-sm font-semibold text-sucesso">
+          Peças juntadas. Agora é uma peça só, com um estoque.
+        </p>
+      )}
+
       <div className="grid items-start gap-6 md:grid-cols-[2.06fr_1fr]">
         <PecaForm
           action={atualizarPeca.bind(null, peca.id, peca.atualizado_em)}
@@ -64,6 +78,18 @@ export default async function PecaPage({ params }: { params: Promise<{ id: strin
         />
         <aside className="grid min-w-0 gap-6">
           <AnunciosVinculados anuncios={peca.anuncios} />
+          {importada && (
+            <section className={cartao} aria-labelledby="juntar-titulo">
+              <h2 id="juntar-titulo" className={subtitulo}>Peça repetida?</h2>
+              <p className={`mt-2 ${textoSuave}`}>
+                Se você já tinha cadastrado esta peça, junte as duas para ter um estoque só.
+              </p>
+              <Link href={`/pecas/${peca.id}/juntar`} className={`${botaoSecundario} mt-5 w-full`}>
+                <Combine size={17} aria-hidden="true" />
+                É a mesma peça que…
+              </Link>
+            </section>
+          )}
           {enjoei && (
             <VendaEnjoei
               action={venderNoEnjoei.bind(null, peca.id)}

@@ -32,3 +32,4 @@ Título H1 e um parágrafo com o comportamento visível. Depois, exatamente quat
 - [Catálogo de peças](./catalogo-pecas.md): criar, editar e excluir peças, com validações e o link do Enjoei.
 - [Venda no Enjoei](./venda-enjoei.md): registrar a venda manual, baixar o estoque e pausar o anúncio (tem jornada pronta).
 - [Painel de estoque](./painel-estoque.md): quantidade de peças e valor do estoque a preço de custo.
+- [Juntar peças](./juntar-pecas.md): ligar o anúncio importado do Mercado Livre à peça já cadastrada, com um estoque só.
