@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ function clientePainel(
   pecas: number | null,
   conta: Record<string, unknown> | null = null,
   estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number },
+  erroEstoque: { code: string; message: string } | null = null,
 ) {
   return {
     from: vi.fn((tabela: string) => {
@@ -33,9 +34,10 @@ function clientePainel(
             maybeSingle: vi.fn(async () => ({
               data:
                 estoque ??
-                (pecas === null
+                (pecas === null || erroEstoque
                   ? null
                   : { pecas, valor_centavos: pecas * 3590, pecas_sem_preco: 0 }),
+              error: erroEstoque,
             })),
           })),
         };
@@ -104,6 +106,30 @@ describe("Painel", () => {
       screen.getByText((_, elemento) => elemento?.textContent === reais(100000)),
     ).toBeInTheDocument();
     expect(screen.getByText("10 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("mostra o total com um anúncio de R$ 3.000 e 9.999 unidades", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, { pecas: 10000, valor_centavos: 2_999_712_050, pecas_sem_preco: 0 }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("R$ 29.997.120,50")).toBeInTheDocument();
+    expect(screen.getByText("10000 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("avisa quando a consulta do estoque falha, sem mostrar R$ 0,00 nem contagens", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, undefined, { code: "22003", message: "integer out of range" }),
+    );
+    await renderPainel();
+
+    const cartao = within(screen.getByRole("region", { name: "Valor do estoque" }));
+    expect(cartao.getByRole("alert")).toHaveTextContent(
+      "Não foi possível calcular o valor. Tente novamente.",
+    );
+    expect(cartao.queryByText(/R\$|\d/)).not.toBeInTheDocument();
+    expect(cartao.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("diz quantas peças sem preço de venda ficaram de fora do total", async () => {

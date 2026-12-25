@@ -22,7 +22,7 @@ export default async function PainelPage({
   const { ml } = await searchParams;
   const aviso = mensagemMl(ml);
   const supabase = await createClient();
-  const [{ data: estoque }, { data: conta }, { data: recentes }, { count: total }] = await Promise.all([
+  const [{ data: estoque, error: erroEstoque }, { data: conta }, { data: recentes }, { count: total }] = await Promise.all([
     supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_sem_preco").maybeSingle(),
     supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
@@ -50,10 +50,12 @@ export default async function PainelPage({
 
       <div className="mt-[19px] grid gap-4 md:mt-[26px] md:grid-cols-[2.06fr_1fr] md:gap-6">
         <ResumoEstoque
-          valor={Number(estoque?.valor_centavos ?? 0)}
-          quantidade={Number(estoque?.pecas ?? 0)}
-          comPreco={Math.max(0, (total ?? 0) - semPreco)}
-          semPreco={semPreco}
+          estoque={erroEstoque ? null : {
+            valor: Number(estoque?.valor_centavos ?? 0),
+            quantidade: Number(estoque?.pecas ?? 0),
+            comPreco: Math.max(0, (total ?? 0) - semPreco),
+            semPreco,
+          }}
         />
 
         <Link href="/canais" className="flex min-h-20 items-center gap-3 rounded-2xl border border-borda bg-superficie px-3.5 hover:border-contorno md:hidden">
