@@ -46,6 +46,7 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 4. [0004_mercado_livre.sql](supabase/migrations/0004_mercado_livre.sql) prepara a conexão da conta do Mercado Livre.
 5. [0005_valor_estoque_preco_venda.sql](supabase/migrations/0005_valor_estoque_preco_venda.sql) grava a importação atômica e passa o valor do estoque para preço de venda × quantidade.
 6. [0006_chaves_por_vendedor.sql](supabase/migrations/0006_chaves_por_vendedor.sql) prende cada referência e cada número de venda ao vendedor da linha e protege o histórico de vendas e eventos.
+7. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 

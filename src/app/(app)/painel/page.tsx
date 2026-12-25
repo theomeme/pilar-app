@@ -22,7 +22,14 @@ export default async function PainelPage({
   const { ml } = await searchParams;
   const aviso = mensagemMl(ml);
   const supabase = await createClient();
-  const [{ data: estoque }, { data: conta }, { data: recentes }, { count: total }] = await Promise.all([
+  const [
+    { data: estoque, error: erroEstoque },
+    { data: conta, error: erroConta },
+    { data: recentes, error: erroRecentes },
+    // A contagem é um HEAD: num 404 o cliente do Supabase devolve `error` null.
+    // Já `count` vem null em qualquer falha.
+    { count: total },
+  ] = await Promise.all([
     supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_sem_preco").maybeSingle(),
     supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
@@ -35,7 +42,7 @@ export default async function PainelPage({
   const conectada = Boolean(conta) && !reconectar;
   const semPreco = Number(estoque?.pecas_sem_preco ?? 0);
   const canais = [
-    { canal: "mercado_livre", nome: "Mercado Livre", status: conectada ? "Conectado" : reconectar ? "Reconectar" : "Conectar", classe: conectada ? selo.sucesso : selo.manual },
+    { canal: "mercado_livre", nome: "Mercado Livre", status: erroConta ? null : conectada ? "Conectado" : reconectar ? "Reconectar" : "Conectar", classe: conectada ? selo.sucesso : selo.manual },
     { canal: "enjoei", nome: "Enjoei", status: "Manual", classe: selo.manual },
     { canal: "amazon", nome: "Amazon", status: "Em breve", classe: selo.neutro },
   ];
@@ -50,10 +57,12 @@ export default async function PainelPage({
 
       <div className="mt-[19px] grid gap-4 md:mt-[26px] md:grid-cols-[2.06fr_1fr] md:gap-6">
         <ResumoEstoque
-          valor={Number(estoque?.valor_centavos ?? 0)}
-          quantidade={Number(estoque?.pecas ?? 0)}
-          comPreco={Math.max(0, (total ?? 0) - semPreco)}
-          semPreco={semPreco}
+          estoque={erroEstoque ? null : {
+            valor: Number(estoque?.valor_centavos ?? 0),
+            quantidade: Number(estoque?.pecas ?? 0),
+            comPreco: total === null ? null : Math.max(0, total - semPreco),
+            semPreco,
+          }}
         />
 
         <Link href="/canais" className="flex min-h-20 items-center gap-3 rounded-2xl border border-borda bg-superficie px-3.5 hover:border-contorno md:hidden">
@@ -62,7 +71,11 @@ export default async function PainelPage({
           </span>
           <span className="min-w-0 flex-1">
             <strong className="block text-sm">Canais de venda</strong>
-            <span className="block text-xs text-suave">{conectada ? "1 conectado" : "0 conectados"} · 1 manual</span>
+            {erroConta ? (
+              <span role="alert" className="block text-xs text-erro">Não foi possível carregar os canais. Tente novamente.</span>
+            ) : (
+              <span className="block text-xs text-suave">{conectada ? "1 conectado" : "0 conectados"} · 1 manual</span>
+            )}
           </span>
           <ChevronRight className="size-5 shrink-0 text-destaque" aria-hidden="true" />
         </Link>
@@ -74,10 +87,13 @@ export default async function PainelPage({
           </div>
           <ul className="mt-2 divide-y divide-borda">
             {canais.map(({ canal, nome, status, classe }) => (
-              <li key={canal} className="flex min-h-[58px] items-center gap-3">
+              <li key={canal} className="flex min-h-[58px] items-center gap-3 py-2">
                 <IdentidadeCanal canal={canal} />
-                <strong className="min-w-0 flex-1 text-sm">{nome}</strong>
-                {canal === "mercado_livre" && !conectada ? (
+                <div className="min-w-0 flex-1">
+                  <strong className="block text-sm">{nome}</strong>
+                  {!status && <p role="alert" className="text-xs text-erro">Não foi possível carregar a conta. Tente novamente.</p>}
+                </div>
+                {status && (canal === "mercado_livre" && !conectada ? (
                   <a
                     href="/api/integracoes/mercadolivre/conectar"
                     className={`${classe} hover:underline`}
@@ -85,7 +101,7 @@ export default async function PainelPage({
                   >
                     {status}
                   </a>
-                ) : <span className={classe}>{status}</span>}
+                ) : <span className={classe}>{status}</span>)}
               </li>
             ))}
           </ul>
@@ -98,7 +114,9 @@ export default async function PainelPage({
           <Link href="/pecas" className={linkAcao}>Ver todas <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
         <div className="rounded-2xl border border-borda bg-superficie md:border-0 md:pb-1">
-          {recentes?.length ? (
+          {erroRecentes ? (
+            <p role="alert" className="px-6 py-5 text-sm text-erro">Não foi possível carregar as peças. Tente novamente.</p>
+          ) : recentes?.length ? (
             <ListaPecas pecas={recentes} recentes />
           ) : (
             <p className="px-6 py-5 text-sm text-suave">Nenhuma peça cadastrada ainda.</p>

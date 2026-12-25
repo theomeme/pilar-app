@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { cookies } from "next/headers";
+import { COOKIE_TEMA, lerTema } from "@/lib/tema";
 import "./globals.css";
 
 const openSans = localFont({
@@ -14,9 +16,11 @@ export const metadata: Metadata = {
   description: "Gerenciador multicanal para vendedores de peça única",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const tema = lerTema((await cookies()).get(COOKIE_TEMA)?.value);
+
   return (
-    <html lang="pt-BR" className={openSans.variable}>
+    <html lang="pt-BR" data-tema={tema} className={openSans.variable}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

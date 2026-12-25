@@ -21,6 +21,7 @@ function bancoComPeca(peca: Linha) {
     };
     const consulta = {
       select: () => consulta,
+      delete: () => consulta,
       update: (dados: Linha) => {
         mudanca = dados;
         return consulta;
