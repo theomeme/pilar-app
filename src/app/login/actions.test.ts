@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_EMAIL_LOGIN, COOKIE_REENVIO_LOGIN } from "@/lib/login";
+import {
+  COOKIE_EMAIL_LOGIN,
+  COOKIE_REENVIO_LOGIN,
+  MENSAGEM_CODIGO_ERRADO,
+  MENSAGEM_CODIGO_FALHA,
+  MENSAGEM_CODIGO_FORMATO,
+  MENSAGEM_CODIGO_RECUSADO,
+  MENSAGEM_CODIGO_TENTATIVAS,
+  MENSAGEM_CODIGO_VENCIDO,
+  MENSAGEM_EMAIL_VAZIO,
+} from "@/lib/login";
 
 const redirect = vi.fn((url: string) => {
   throw new Error(`REDIRECT:${url}`);
@@ -10,8 +20,13 @@ const signInWithOtp = vi.fn(
     error: null,
   }),
 );
+const verifyOtp = vi.fn(
+  async (): Promise<{ error: { code?: string; status?: number; message?: string } | null }> => ({
+    error: null,
+  }),
+);
 const createClient = vi.fn(async () => ({
-  auth: { signInWithOtp },
+  auth: { signInWithOtp, verifyOtp },
 }));
 const cookieStore = {
   get: vi.fn(),
@@ -144,5 +159,86 @@ describe("enviarLink", () => {
     );
     expect(redirect.mock.calls[0]?.[0]).not.toContain("vendedor@pilar.test");
     expect(redirect.mock.calls[0]?.[0]).not.toContain("@");
+  });
+});
+
+describe("entrarComCodigo", () => {
+  const recusado = {
+    error: { code: "otp_expired", status: 403, message: "Token has expired or is invalid" },
+  };
+
+  function formCodigo(codigo: string, enviadoEm?: number, email = "vendedor@pilar.test") {
+    const data = formEmail(email);
+    data.set("codigo", codigo);
+    if (enviadoEm !== undefined) data.set("enviado_em", String(enviadoEm));
+    return data;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    verifyOtp.mockResolvedValue({ error: null });
+  });
+
+  it("entra no painel e esquece o e-mail, mesmo sem cookie do pedido", async () => {
+    const { entrarComCodigo } = await import("./actions");
+    await expect(entrarComCodigo(undefined, formCodigo("123 456"))).rejects.toThrow(
+      "REDIRECT:/painel",
+    );
+
+    expect(verifyOtp).toHaveBeenCalledWith({
+      email: "vendedor@pilar.test",
+      token: "123456",
+      type: "email",
+    });
+    for (const nome of [COOKIE_EMAIL_LOGIN, COOKIE_REENVIO_LOGIN]) {
+      expect(cookieStore.set).toHaveBeenCalledWith(nome, "", expect.objectContaining({ maxAge: 0 }));
+    }
+  });
+
+  it.each([
+    ["errado", Date.now() - 5 * 60 * 1000, MENSAGEM_CODIGO_ERRADO],
+    ["vencido", Date.now() - 61 * 60 * 1000, MENSAGEM_CODIGO_VENCIDO],
+    ["recusado em outro navegador", undefined, MENSAGEM_CODIGO_RECUSADO],
+  ])("código %s mantém a pessoa na tela com a mensagem certa", async (_caso, enviadoEm, erro) => {
+    verifyOtp.mockResolvedValue(recusado);
+    const { entrarComCodigo } = await import("./actions");
+
+    expect(await entrarComCodigo(undefined, formCodigo("000000", enviadoEm))).toEqual({ erro });
+    expect(redirect).not.toHaveBeenCalled();
+    expect(signInWithOtp).not.toHaveBeenCalled();
+    expect(cookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it("explica o limite de tentativas", async () => {
+    verifyOtp.mockResolvedValue({
+      error: {
+        code: "over_request_rate_limit",
+        status: 429,
+        message: "Request rate limit reached",
+      },
+    });
+    const { entrarComCodigo } = await import("./actions");
+    expect(await entrarComCodigo(undefined, formCodigo("123456", Date.now()))).toEqual({
+      erro: MENSAGEM_CODIGO_TENTATIVAS,
+    });
+  });
+
+  it("não culpa o código quando o Supabase falha", async () => {
+    verifyOtp.mockResolvedValue({ error: { status: 503, message: "upstream" } });
+    const { entrarComCodigo } = await import("./actions");
+    expect(await entrarComCodigo(undefined, formCodigo("123456", Date.now()))).toEqual({
+      erro: MENSAGEM_CODIGO_FALHA,
+    });
+  });
+
+  it("não gasta uma verificação com código incompleto ou sem e-mail", async () => {
+    const { entrarComCodigo } = await import("./actions");
+    expect(await entrarComCodigo(undefined, formCodigo("12345"))).toEqual({
+      erro: MENSAGEM_CODIGO_FORMATO,
+    });
+    expect(await entrarComCodigo(undefined, formCodigo("123456", undefined, ""))).toEqual({
+      erro: MENSAGEM_EMAIL_VAZIO,
+    });
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 });

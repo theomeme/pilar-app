@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  &:where([data-tema="escuro"], [data-tema="escuro"] *) { @slot; }
+
+  @media (prefers-color-scheme: dark) {
+    &:where([data-tema="sistema"], [data-tema="sistema"] *) { @slot; }
+  }
+}
+
 :root {
+  color-scheme: light;
   --fundo: #f5f8fa;
   --nevoa: #eaf0f5;
   --superficie: #fff;
@@ -18,11 +27,9 @@
   --aviso: #865711;
   --aviso-fundo: #fbefda;
   --erro: #a5253d;
-  color-scheme: light dark;
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
+  @variant dark {
+    color-scheme: dark;
     --fundo: #101923;
     --nevoa: #223143;
     --superficie: #182432;

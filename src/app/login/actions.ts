@@ -3,29 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { gravarConfirmacao, limparConfirmacao } from "@/lib/confirmacao-login";
 import {
   COOKIE_EMAIL_LOGIN,
-  COOKIE_REENVIO_LOGIN,
+  MENSAGEM_CODIGO_FORMATO,
+  MENSAGEM_EMAIL_VAZIO,
+  classificarErroCodigo,
   classificarErroEnvio,
   emailDoCookie,
-  opcoesCookieLogin,
+  lerCodigo,
+  mensagemErroCodigo,
 } from "@/lib/login";
 import { createClient } from "@/lib/supabase/server";
 import { urlRetornoAuth } from "@/lib/url-retorno-auth";
 
-const UMA_HORA = 60 * 60;
-
-async function gravarConfirmacao(email: string) {
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIE_EMAIL_LOGIN, email, opcoesCookieLogin(UMA_HORA));
-  cookieStore.set(COOKIE_REENVIO_LOGIN, String(Date.now()), opcoesCookieLogin(UMA_HORA));
-}
-
-async function limparConfirmacao() {
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIE_EMAIL_LOGIN, "", opcoesCookieLogin(0));
-  cookieStore.set(COOKIE_REENVIO_LOGIN, "", opcoesCookieLogin(0));
-}
+export type EstadoCodigo = { erro: string } | undefined;
 
 export async function enviarLink(formData: FormData) {
   const cookieStore = await cookies();
@@ -56,6 +48,28 @@ export async function enviarLink(formData: FormData) {
   await gravarConfirmacao(email);
   revalidatePath("/login");
   redirect("/login?enviado=1");
+}
+
+// O código não depende do navegador que fez o pedido, ao contrário do link (PKCE).
+export async function entrarComCodigo(_: EstadoCodigo, formData: FormData): Promise<EstadoCodigo> {
+  const email = emailDoCookie(String(formData.get("email") ?? ""));
+  if (!email) return { erro: MENSAGEM_EMAIL_VAZIO };
+
+  // Código incompleto nem vai ao Supabase: as verificações têm limite por endereço IP,
+  // e a chamada sai do servidor, com o mesmo IP para vários vendedores.
+  const token = lerCodigo(String(formData.get("codigo") ?? ""));
+  if (!token) return { erro: MENSAGEM_CODIGO_FORMATO };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+  if (error) {
+    const enviadoEm = Number(formData.get("enviado_em") ?? 0);
+    return { erro: mensagemErroCodigo(classificarErroCodigo(error, enviadoEm)) };
+  }
+
+  await limparConfirmacao();
+  revalidatePath("/", "layout");
+  redirect("/painel");
 }
 
 export async function usarOutroEmail() {

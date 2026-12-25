@@ -48,7 +48,7 @@ Seletores estáveis (nomes acessíveis da interface, em pt-BR):
 | Onde | Seletor |
 | --- | --- |
 | Menu | `getByRole("link", { name: "Painel" })`, `getByRole("link", { name: "Peças", exact: true })`, botão `Sair` |
-| Login | `getByLabel("E-mail")`, botão `Receber link de acesso`, texto `Enviamos um link de acesso para o seu e-mail.` |
+| Login | `getByLabel("E-mail")`, botão `Receber link de acesso`, texto `Enviamos um link de acesso para {e-mail}.`; `getByLabel("Código")`, botão `Entrar`, link `Já tenho um código` |
 | Lista de peças | link `Nova peça`; cada peça é um link com o título, e o selo `N em estoque` ou `Vendida` |
 | Formulário da peça | `getByLabel("Título")`, `"SKU (opcional)"`, `"Quantidade"`, `"Custo (R$)"`, `"Link do anúncio no Enjoei"`; botão `Salvar peça` (nova) ou `Salvar alterações` (ficha) |
 | Venda no Enjoei | título `Vendeu no Enjoei?`, `getByLabel("Preço de venda (R$)")`, botão `Vendi no Enjoei` |

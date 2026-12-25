@@ -21,6 +21,7 @@ export function VendaEnjoei({
   quantidade,
   preco,
   venda,
+  erroVenda = false,
 }: {
   action: (estado: Estado, formData: FormData) => Promise<Estado>;
   titulo: string;
@@ -28,6 +29,7 @@ export function VendaEnjoei({
   quantidade: number;
   preco: number | null;
   venda?: Venda | null;
+  erroVenda?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [aviso, setAviso] = useState<string>();
@@ -47,11 +49,15 @@ export function VendaEnjoei({
   return (
     <section className={cartao} aria-labelledby="venda-enjoei-titulo">
       <h2 id="venda-enjoei-titulo" className={subtitulo}>Venda no Enjoei</h2>
-      <p className={`mt-2 ${textoSuave}`}>
-        {ultimaVenda
-          ? `Venda registrada em ${dataVenda.format(new Date(ultimaVenda.vendido_em))}. Confira se os anúncios estão pausados.`
-          : "Registre a venda para dar baixa em uma unidade do estoque."}
-      </p>
+      {erroVenda ? (
+        <p role="alert" className="mt-2 text-sm text-erro">Não foi possível carregar a venda. Tente novamente.</p>
+      ) : (
+        <p className={`mt-2 ${textoSuave}`}>
+          {ultimaVenda
+            ? `Venda registrada em ${dataVenda.format(new Date(ultimaVenda.vendido_em))}. Confira se os anúncios estão pausados.`
+            : "Registre a venda para dar baixa em uma unidade do estoque."}
+        </p>
+      )}
       <dl className="mt-5 space-y-2.5 border-t border-borda pt-4 text-sm">
         <div className="flex justify-between gap-2">
           <dt className="text-suave">{ultimaVenda ? "Preço da venda" : "Preço anunciado"}</dt>

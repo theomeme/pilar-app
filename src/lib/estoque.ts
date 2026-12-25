@@ -10,10 +10,12 @@ export function textoPecasSemPreco(pecas: number): string {
     : `${pecas} peças ficaram de fora do total.`;
 }
 
-/** Resultado da importação: quantos anúncios entraram e quantos foram atualizados. */
-export function textoImportacao(entraram: number, atualizados: number): string {
+export function textoImportacao(entraram: number, atualizados: number, deFora = 0): string {
   const entrada = entraram === 1 ? "1 anúncio entrou" : `${entraram} anúncios entraram`;
   const atualizacao =
     atualizados === 1 ? "1 foi atualizado" : `${atualizados} foram atualizados`;
-  return `${entrada} e ${atualizacao}.`;
+  const resultado = `${entrada} e ${atualizacao}.`;
+  if (deFora === 0) return resultado;
+  const sobra = deFora === 1 ? "1 ficou de fora" : `${deFora} ficaram de fora`;
+  return `${resultado} ${sobra}. Tente importar de novo.`;
 }
