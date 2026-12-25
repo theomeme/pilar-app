@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, Newsreader } from "next/font/google";
+import localFont from "next/font/local";
+import { cookies } from "next/headers";
+import { COOKIE_TEMA, lerTema } from "@/lib/tema";
 import "./globals.css";
 
-const plex = IBM_Plex_Sans({
-  variable: "--font-plex",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
-  subsets: ["latin"],
+const openSans = localFont({
+  src: "../assets/fonts/open-sans.woff2",
+  variable: "--font-open-sans",
+  weight: "300 800",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -18,14 +16,12 @@ export const metadata: Metadata = {
   description: "Gerenciador multicanal para vendedores de peça única",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const tema = lerTema((await cookies()).get(COOKIE_TEMA)?.value);
+
   return (
-    <html lang="pt-BR" className={`${plex.variable} ${newsreader.variable}`}>
-      <body className="antialiased">{children}</body>
+    <html lang="pt-BR" data-tema={tema} className={openSans.variable}>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

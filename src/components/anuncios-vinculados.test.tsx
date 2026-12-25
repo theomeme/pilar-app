@@ -6,7 +6,7 @@ describe("AnunciosVinculados", () => {
   it("mostra Sem anúncio quando a peça não tem anúncio vinculado", () => {
     render(<AnunciosVinculados anuncios={[]} />);
 
-    expect(screen.getByRole("heading", { name: "Anúncios" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Anúncios vinculados" })).toBeInTheDocument();
     expect(screen.getByText("Sem anúncio")).toBeInTheDocument();
   });
 
@@ -53,5 +53,17 @@ describe("AnunciosVinculados", () => {
     expect(screen.getByText("Encerrado")).toBeInTheDocument();
     expect(screen.getByText("Amazon")).toBeInTheDocument();
     expect(screen.getByText("Ativo")).toBeInTheDocument();
+  });
+
+  it("mostra o código e o link do anúncio do Mercado Livre", () => {
+    const url = "https://produto.mercadolivre.com.br/MLB1001";
+    render(
+      <AnunciosVinculados
+        anuncios={[{ id: "a1", canal: "mercado_livre", status: "ativo", id_externo: "MLB1001", url }]}
+      />,
+    );
+
+    expect(screen.getByText("MLB1001")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir anúncio" })).toHaveAttribute("href", url);
   });
 });

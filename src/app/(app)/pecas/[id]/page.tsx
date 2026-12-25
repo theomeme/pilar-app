@@ -1,63 +1,108 @@
+import { ArrowLeft, Combine } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { centavosParaCampo } from "@/lib/dinheiro";
+import { AnunciosVinculados } from "@/components/anuncios-vinculados";
+import { botaoSecundario, cartao, linkAcao, subtitulo, textoSuave, titulo } from "@/components/estilos";
+import { ExcluirPeca } from "@/components/excluir-peca";
+import { SeloEstoque } from "@/components/lista-pecas";
 import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
-import { AnunciosVinculados } from "@/components/anuncios-vinculados";
-import { ExcluirPeca } from "@/components/excluir-peca";
-import { cartao, textoSuave, titulo } from "@/components/estilos";
+import { centavosParaCampo } from "@/lib/dinheiro";
+import { createClient } from "@/lib/supabase/server";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
 export const metadata = { title: "Peça · Pilar" };
 
-export default async function PecaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PecaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ juntada?: string }>;
+}) {
   const { id } = await params;
+  const juntada = (await searchParams)?.juntada === "1";
   const supabase = await createClient();
-  const { data: peca } = await supabase
+  const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, anuncios(id, canal, url, status)")
+    .select("id, titulo, sku, quantidade, custo_centavos, atualizado_em, anuncios(id, canal, url, status, id_externo, preco_centavos)")
     .eq("id", id)
     .maybeSingle();
+  // 22P02: o id da URL não é um uuid, então a peça não existe.
+  if (erroPeca && erroPeca.code !== "22P02") {
+    return (
+      <>
+        <Link href="/pecas" className={linkAcao}><ArrowLeft size={17} aria-hidden="true" /> Peças</Link>
+        <h1 className={`mt-4 ${titulo}`}>Peça</h1>
+        <p role="alert" className="mt-2 text-sm text-erro">Não foi possível carregar a peça. Tente novamente.</p>
+      </>
+    );
+  }
   if (!peca) notFound();
 
-  const enjoei = peca.anuncios?.find((a) => a.canal === "enjoei");
+  const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
+  const importada = peca.anuncios?.some((anuncio) => anuncio.canal === "mercado_livre");
+  const ultimaVenda = enjoei && peca.quantidade === 0
+    ? await supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
+      .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
+    : null;
 
   return (
     <>
-      <Link href="/pecas" className="text-sm underline">
-        ← Peças
-      </Link>
-      <h1 className={`mt-2 mb-6 ${titulo}`}>{peca.titulo}</h1>
+      <Link href="/pecas" className={linkAcao}><ArrowLeft size={17} aria-hidden="true" /> Peças</Link>
+      <div className="mt-4 mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className={`min-w-0 break-words ${titulo}`}>{peca.titulo}</h1>
+          <SeloEstoque quantidade={peca.quantidade} />
+        </div>
+        <ExcluirPeca action={excluirPeca.bind(null, peca.id)} titulo={peca.titulo} />
+      </div>
 
-      <PecaForm
-        action={atualizarPeca.bind(null, peca.id)}
-        rotulo="Salvar alterações"
-        valores={{
-          titulo: peca.titulo,
-          sku: peca.sku,
-          quantidade: peca.quantidade,
-          custo: centavosParaCampo(peca.custo_centavos),
-          enjoei: enjoei?.url,
-        }}
-      />
-
-      <AnunciosVinculados anuncios={peca.anuncios} />
-
-      {enjoei && (
-        <section className={`mt-8 ${cartao}`}>
-          <h2 className="font-semibold">Vendeu no Enjoei?</h2>
-          <p className={`mb-3 ${textoSuave}`}>
-            Registre aqui para baixar o estoque e pausar a peça nos outros canais.{" "}
-            <a href={enjoei.url ?? "#"} target="_blank" rel="noreferrer" className="underline">
-              Abrir anúncio
-            </a>
-          </p>
-          <VendaEnjoei action={venderNoEnjoei.bind(null, peca.id)} semEstoque={peca.quantidade === 0} />
-        </section>
+      {juntada && (
+        <p role="status" className="mb-6 rounded-lg bg-sucesso-fundo p-3.5 text-sm font-semibold text-sucesso">
+          Peças juntadas. Agora é uma peça só, com um estoque.
+        </p>
       )}
 
-      <ExcluirPeca action={excluirPeca.bind(null, peca.id)} titulo={peca.titulo} />
+      <div className="grid items-start gap-6 md:grid-cols-[2.06fr_1fr]">
+        <PecaForm
+          action={atualizarPeca.bind(null, peca.id, peca.atualizado_em)}
+          rotulo="Salvar alterações"
+          valores={{
+            titulo: peca.titulo,
+            sku: peca.sku,
+            quantidade: peca.quantidade,
+            custo: `R$ ${centavosParaCampo(peca.custo_centavos)}`,
+            enjoei: enjoei?.url,
+          }}
+        />
+        <aside className="grid min-w-0 gap-6">
+          <AnunciosVinculados anuncios={peca.anuncios} />
+          {importada && (
+            <section className={cartao} aria-labelledby="juntar-titulo">
+              <h2 id="juntar-titulo" className={subtitulo}>Peça repetida?</h2>
+              <p className={`mt-2 ${textoSuave}`}>
+                Se você já tinha cadastrado esta peça, junte as duas para ter um estoque só.
+              </p>
+              <Link href={`/pecas/${peca.id}/juntar`} className={`${botaoSecundario} mt-5 w-full`}>
+                <Combine size={17} aria-hidden="true" />
+                É a mesma peça que…
+              </Link>
+            </section>
+          )}
+          {enjoei && (
+            <VendaEnjoei
+              action={venderNoEnjoei.bind(null, peca.id)}
+              titulo={peca.titulo}
+              sku={peca.sku}
+              quantidade={peca.quantidade}
+              preco={enjoei.preco_centavos ?? null}
+              venda={ultimaVenda?.data}
+              erroVenda={Boolean(ultimaVenda?.error)}
+            />
+          )}
+        </aside>
+      </div>
     </>
   );
 }

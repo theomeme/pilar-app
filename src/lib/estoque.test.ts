@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textoImportacao, textoPecasEmEstoque, textoPecasSemPreco } from "./estoque";
+import { textoImportacao, textoPecasEmEstoque, textoPecasPausadas, textoPecasSemPreco } from "./estoque";
 
 describe("textoPecasEmEstoque", () => {
   it("usa o singular quando há uma peça", () => {
@@ -26,9 +26,25 @@ describe("textoPecasSemPreco", () => {
   });
 });
 
+describe("textoPecasPausadas", () => {
+  it("usa o singular e o plural", () => {
+    expect(textoPecasPausadas(1)).toBe("1 peça pausada fora do total");
+    expect(textoPecasPausadas(320)).toBe("320 peças pausadas fora do total");
+  });
+});
+
 describe("textoImportacao", () => {
   it("diz quantos anúncios entraram e quantos foram atualizados", () => {
     expect(textoImportacao(2, 0)).toBe("2 anúncios entraram e 0 foram atualizados.");
     expect(textoImportacao(1, 1)).toBe("1 anúncio entrou e 1 foi atualizado.");
+  });
+
+  it("avisa quando algum anúncio ficou de fora", () => {
+    expect(textoImportacao(416, 0, 1)).toBe(
+      "416 anúncios entraram e 0 foram atualizados. 1 ficou de fora. Tente importar de novo.",
+    );
+    expect(textoImportacao(1, 2, 7)).toBe(
+      "1 anúncio entrou e 2 foram atualizados. 7 ficaram de fora. Tente importar de novo.",
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,30 +20,55 @@ vi.mock("./actions", () => ({
   importarAnuncios: vi.fn(async () => ({ ok: "2 anúncios entraram e 0 foram atualizados." })),
 }));
 
+const peca = {
+  id: "peca-1",
+  titulo: "Jaqueta jeans",
+  sku: null,
+  quantidade: 2,
+  custo_centavos: 5000,
+  anuncios: [],
+};
+
+const semResposta = {
+  data: null,
+  error: { code: "57014", message: "canceling statement due to statement timeout" },
+};
+
+/** `falhas` troca a resposta de uma consulta pela que o cliente do Supabase devolve no erro. */
 function clientePainel(
   pecas: number | null,
   conta: Record<string, unknown> | null = null,
-  estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number },
+  estoque?: { pecas: number; valor_centavos: number; pecas_sem_preco: number; pecas_com_preco?: number; pecas_pausadas?: number },
+  falhas: Partial<Record<"estoque" | "conta" | "recentes", object>> = {},
 ) {
   return {
     from: vi.fn((tabela: string) => {
       if (tabela === "valor_estoque") {
         return {
           select: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({
+            maybeSingle: vi.fn(async () => falhas.estoque ?? {
               data:
                 estoque ??
                 (pecas === null
                   ? null
                   : { pecas, valor_centavos: pecas * 3590, pecas_sem_preco: 0 }),
-            })),
+              error: null,
+            }),
           })),
         };
+      }
+      if (tabela === "produtos") {
+        const consulta = {
+          order: vi.fn(() => consulta),
+          limit: vi.fn(() => consulta),
+          overrideTypes: vi.fn(async () => falhas.recentes ?? { data: pecas ? [peca] : [], error: null }),
+        };
+        return { select: vi.fn(() => consulta) };
       }
       return {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({ data: conta })),
+            maybeSingle: vi.fn(async () => falhas.conta ?? { data: conta, error: null }),
           })),
         })),
       };
@@ -67,7 +92,7 @@ describe("Painel", () => {
     await renderPainel();
 
     expect(screen.getByText("0 peças em estoque")).toBeInTheDocument();
-    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque")).toBeInTheDocument();
   });
 
   it("mostra 1 peça em estoque no singular", async () => {
@@ -91,11 +116,95 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Valor do estoque (preço de venda)")).toBeInTheDocument();
+    expect(screen.getByText("Valor do estoque")).toBeInTheDocument();
     expect(
       screen.getByText((_, elemento) => elemento?.textContent === reais(100000)),
     ).toBeInTheDocument();
     expect(screen.getByText("10 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("mostra o total com um anúncio de R$ 3.000 e 9.999 unidades", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, { pecas: 10000, valor_centavos: 2_999_712_050, pecas_sem_preco: 0 }),
+    );
+    await renderPainel();
+
+    expect(screen.getByText("R$ 29.997.120,50")).toBeInTheDocument();
+    expect(screen.getByText("10000 peças em estoque")).toBeInTheDocument();
+  });
+
+  it("avisa quando a consulta do estoque falha, sem mostrar R$ 0,00 nem contagens", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, undefined, {
+        estoque: { data: null, error: { code: "22003", message: "integer out of range" } },
+      }),
+    );
+    await renderPainel();
+
+    const cartao = within(screen.getByRole("region", { name: "Valor do estoque" }));
+    expect(cartao.getByRole("alert")).toHaveTextContent(
+      "Não foi possível calcular o valor. Tente novamente.",
+    );
+    expect(cartao.queryByText(/R\$|\d/)).not.toBeInTheDocument();
+    expect(cartao.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("mostra as contagens da visão e quantas peças pausadas ficaram fora do total", async () => {
+    createClient.mockResolvedValue(
+      clientePainel(2, null, {
+        pecas: 7, valor_centavos: 10000, pecas_com_preco: 4, pecas_sem_preco: 1, pecas_pausadas: 320,
+      }),
+    );
+    await renderPainel();
+
+    const cartao = within(screen.getByRole("region", { name: "Valor do estoque" }));
+    expect(cartao.getByText("Com preço", { selector: "dt" }).nextElementSibling).toHaveTextContent(/^4$/);
+    expect(cartao.getByText("Sem preço", { selector: "dt" }).nextElementSibling).toHaveTextContent(/^1$/);
+    expect(cartao.getByText("320 peças pausadas fora do total")).toBeInTheDocument();
+  });
+
+  it("não fala de peças pausadas quando não há nenhuma", async () => {
+    createClient.mockResolvedValue(clientePainel(2));
+    await renderPainel();
+
+    expect(screen.queryByText(/pausada/)).not.toBeInTheDocument();
+  });
+
+  it("avisa quando as peças recentes não carregam, sem dizer que não há peças", async () => {
+    createClient.mockResolvedValue(clientePainel(2, null, undefined, { recentes: semResposta }));
+    await renderPainel();
+
+    const recentes = within(screen.getByRole("region", { name: "Peças recentes" }));
+    expect(recentes.getByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar as peças. Tente novamente.",
+    );
+    expect(recentes.queryByText("Nenhuma peça cadastrada ainda.")).not.toBeInTheDocument();
+    expect(screen.getByText("2 peças em estoque")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Conectar Mercado Livre" })).toBeInTheDocument();
+  });
+
+  it("não oferece conectar o Mercado Livre quando a consulta da conta falha", async () => {
+    createClient.mockResolvedValue(clientePainel(2, null, undefined, { conta: semResposta }));
+    await renderPainel();
+
+    const lista = within(screen.getByRole("region", { name: "Canais de venda" }));
+    expect(lista.getByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar a conta. Tente novamente.",
+    );
+    const resumoCelular = within(screen.getByRole("link", { name: /^Canais de venda/ }));
+    expect(resumoCelular.getByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar os canais. Tente novamente.",
+    );
+    expect(screen.queryByRole("link", { name: /conectar/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/conectar|conectado/i)).not.toBeInTheDocument();
+    expect(lista.getByText("Manual")).toBeInTheDocument();
+    expect(lista.getByText("Em breve")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Importar anúncios" })).toHaveAttribute(
+      "href",
+      "/canais?importar=1",
+    );
+    expect(screen.getByText("2 peças em estoque")).toBeInTheDocument();
+    expect(screen.getAllByText("Jaqueta jeans")).not.toHaveLength(0);
   });
 
   it("diz quantas peças sem preço de venda ficaram de fora do total", async () => {
@@ -115,7 +224,7 @@ describe("Painel", () => {
     expect(conectar.tagName).toBe("A");
     expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
     expect(conectar).not.toHaveAttribute("data-next-link");
-    expect(screen.getByRole("link", { name: "Cadastre suas peças" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Ver todas" })).toHaveAttribute(
       "data-next-link",
     );
     expect(screen.queryByRole("button", { name: "Importar anúncios" })).not.toBeInTheDocument();
@@ -130,7 +239,7 @@ describe("Painel", () => {
     expect(conectar).not.toHaveAttribute("data-next-link");
   });
 
-  it("com conta mostra o apelido, Importar anúncios e Desconectar, sem tokens no HTML", async () => {
+  it("com conta mostra o status e o acesso à importação sem expor tokens", async () => {
     const acesso = "token-acesso-secreto-html";
     const refresh = "token-refresh-secreto-html";
     const acessoCifrado = cifrar(acesso);
@@ -145,9 +254,9 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Mercado Livre · LOJA_TESTE")).toBeInTheDocument();
+    expect(screen.getByText("Conectado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importar anúncios" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Desconectar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gerenciar" })).toHaveAttribute("href", "/canais");
     const html = document.body.innerHTML;
     expect(html).not.toContain(acesso);
     expect(html).not.toContain(refresh);
@@ -166,8 +275,7 @@ describe("Painel", () => {
     );
     await renderPainel();
 
-    expect(screen.getByText("Conecte o Mercado Livre de novo.")).toBeInTheDocument();
-    const conectar = screen.getByRole("link", { name: "Conectar Mercado Livre" });
+    const conectar = screen.getByRole("link", { name: "Reconectar Mercado Livre" });
     expect(conectar).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
     expect(conectar).not.toHaveAttribute("data-next-link");
   });

@@ -282,13 +282,18 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // E-mail de acesso com código e link. "confirmation" vai para quem entra pela primeira vez,
+      // "magic_link" para quem já tem conta. Em produção, o modelo é colado à mão no painel do Supabase.
+      "template": {
+        "confirmation": {
+          "subject": "Seu acesso ao Pilar",
+          "content_path": "./supabase/templates/acesso.html"
+        },
+        "magic_link": {
+          "subject": "Seu acesso ao Pilar",
+          "content_path": "./supabase/templates/acesso.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

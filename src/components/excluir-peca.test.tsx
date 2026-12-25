@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ExcluirPeca } from "./excluir-peca";
 
@@ -49,5 +49,17 @@ describe("ExcluirPeca", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
 
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("se a exclusão falha, avisa no diálogo e deixa tentar de novo", async () => {
+    const action = vi.fn(async () => ({ erro: "Não foi possível excluir a peça." }));
+    render(<ExcluirPeca action={action} titulo="Jaqueta jeans" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir peça" }));
+    const dialogo = within(screen.getByRole("dialog"));
+    fireEvent.click(dialogo.getByRole("button", { name: "Excluir" }));
+
+    expect(await dialogo.findByRole("alert")).toHaveTextContent("Não foi possível excluir a peça.");
+    expect(dialogo.getByRole("button", { name: "Excluir" })).toBeEnabled();
   });
 });

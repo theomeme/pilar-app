@@ -1,14 +1,16 @@
+import { ArrowRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
-import { reais } from "@/lib/dinheiro";
-import { textoPecasEmEstoque, textoPecasSemPreco } from "@/lib/estoque";
+import { CabecalhoCatalogo } from "@/components/cabecalho-catalogo";
+import { IdentidadeCanal } from "@/components/identidade-canal";
+import { ImportarAnuncios } from "@/components/importar-anuncios";
+import { ListaPecas } from "@/components/lista-pecas";
+import { ResumoEstoque } from "@/components/resumo-estoque";
+import { cartao, linkAcao, selo, subtitulo } from "@/components/estilos";
 import { contaPrecisaReconectar } from "@/lib/mercado-livre/conta";
 import { mensagemMl } from "@/lib/mercado-livre/mensagens";
-import { DesconectarMercadoLivre } from "@/components/desconectar-mercado-livre";
-import { ImportarAnuncios } from "@/components/importar-anuncios";
-import { botao, botaoSecundario, cartao, selo, textoSuave, titulo } from "@/components/estilos";
-import { Arcos } from "@/components/marca";
-import { desconectarMercadoLivre, importarAnuncios } from "./actions";
+import { CAMPOS_PECA, type PecaCatalogo } from "@/lib/pecas";
+import { createClient } from "@/lib/supabase/server";
+import { importarAnuncios } from "./actions";
 
 export const metadata = { title: "Painel · Pilar" };
 
@@ -19,97 +21,104 @@ export default async function PainelPage({
 }) {
   const { ml } = await searchParams;
   const aviso = mensagemMl(ml);
-
   const supabase = await createClient();
-  const [{ data: estoque }, { data: conta }] = await Promise.all([
-    supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_sem_preco").maybeSingle(),
-    supabase
-      .from("contas_canal")
-      .select("id, apelido, access_token_cifrado, refresh_token_cifrado")
-      .eq("canal", "mercado_livre")
-      .maybeSingle(),
+  const [
+    { data: estoque, error: erroEstoque },
+    { data: conta, error: erroConta },
+    { data: recentes, error: erroRecentes },
+  ] = await Promise.all([
+    supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_com_preco, pecas_sem_preco, pecas_pausadas").maybeSingle(),
+    supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
+      .eq("canal", "mercado_livre").maybeSingle(),
+    supabase.from("produtos").select(CAMPOS_PECA).order("criado_em", { ascending: false })
+      .order("id").limit(5).overrideTypes<PecaCatalogo[], { merge: false }>(),
   ]);
 
-  const reconectar = conta ? contaPrecisaReconectar(conta) : false;
+  const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
   const conectada = Boolean(conta) && !reconectar;
-  const pecasSemPreco = estoque?.pecas_sem_preco ?? 0;
+  const canais = [
+    { canal: "mercado_livre", nome: "Mercado Livre", status: erroConta ? null : conectada ? "Conectado" : reconectar ? "Reconectar" : "Conectar", classe: conectada ? selo.sucesso : selo.manual },
+    { canal: "enjoei", nome: "Enjoei", status: "Manual", classe: selo.manual },
+    { canal: "amazon", nome: "Amazon", status: "Em breve", classe: selo.neutro },
+  ];
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className={titulo}>Painel</h1>
-        <Link href="/pecas/nova" className={botaoSecundario}>
-          Nova peça
+      <CabecalhoCatalogo importar={conectada ? <ImportarAnuncios action={importarAnuncios} apelido={conta?.apelido} secundario /> : undefined}>
+        Painel
+      </CabecalhoCatalogo>
+
+      {aviso && <p role="status" className="mt-4 rounded-lg bg-aviso-fundo p-4 text-sm text-aviso">{aviso}</p>}
+
+      <div className="mt-[19px] grid gap-4 md:mt-[26px] md:grid-cols-[2.06fr_1fr] md:gap-6">
+        <ResumoEstoque
+          estoque={erroEstoque ? null : {
+            valor: Number(estoque?.valor_centavos ?? 0),
+            quantidade: Number(estoque?.pecas ?? 0),
+            comPreco: Number(estoque?.pecas_com_preco ?? 0),
+            semPreco: Number(estoque?.pecas_sem_preco ?? 0),
+            pausadas: Number(estoque?.pecas_pausadas ?? 0),
+          }}
+        />
+
+        <Link href="/canais" className="flex min-h-20 items-center gap-3 rounded-2xl border border-borda bg-superficie px-3.5 hover:border-contorno md:hidden">
+          <span className="flex shrink-0 gap-1">
+            {canais.map(({ canal }) => <IdentidadeCanal key={canal} canal={canal} />)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <strong className="block text-sm">Canais de venda</strong>
+            {erroConta ? (
+              <span role="alert" className="block text-xs text-erro">Não foi possível carregar os canais. Tente novamente.</span>
+            ) : (
+              <span className="block text-xs text-suave">{conectada ? "1 conectado" : "0 conectados"} · 1 manual</span>
+            )}
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-destaque" aria-hidden="true" />
         </Link>
-      </div>
-      {aviso && (
-        <p role="status" className="mt-6 rounded-lg bg-aviso-fundo p-4 text-sm text-aviso">
-          {aviso}
-        </p>
-      )}
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-[3fr_2fr]">
-        <section className="relative isolate flex min-h-64 flex-col justify-end overflow-hidden rounded-2xl bg-painel p-6 text-white sm:min-h-80 sm:p-8">
-          <Arcos className="absolute right-6 -bottom-2 -z-10 h-[88%] max-h-80 text-white/8 sm:right-8" />
-          <p className="text-white/80">Valor do estoque (preço de venda)</p>
-          <p className="mt-2 font-titulo text-[clamp(2.25rem,11vw,3.75rem)] leading-tight tracking-tight">
-            {reais(estoque?.valor_centavos ?? 0)}
-          </p>
-          <p className="mt-4">{textoPecasEmEstoque(estoque?.pecas ?? 0)}</p>
-          {pecasSemPreco > 0 && (
-            <p className="text-sm text-white/80">{textoPecasSemPreco(pecasSemPreco)}</p>
-          )}
-        </section>
-        <section className={cartao} aria-labelledby="canais-titulo">
-          <h2 id="canais-titulo" className="text-lg font-semibold">
-            Canais
-          </h2>
-          <ul className="mt-1 divide-y divide-borda">
-            <li className="py-4">
-              <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 font-medium break-words">
-                  Mercado Livre
-                  {conectada && conta?.apelido ? ` · ${conta.apelido}` : ""}
-                </p>
-                {conectada && <span className={selo.sucesso}>Conectado</span>}
-              </div>
-              {conectada ? (
-                <div className="mt-3 flex flex-wrap gap-3">
-                  <ImportarAnuncios action={importarAnuncios} />
-                  <DesconectarMercadoLivre action={desconectarMercadoLivre} />
+
+        <section className={`hidden min-h-[252px] md:block ${cartao} md:px-6 md:py-5`} aria-labelledby="canais-titulo">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2">
+            <h2 id="canais-titulo" className={subtitulo}>Canais de venda</h2>
+            <Link href="/canais" className={linkAcao}>Gerenciar <ArrowRight size={17} aria-hidden="true" /></Link>
+          </div>
+          <ul className="mt-2 divide-y divide-borda">
+            {canais.map(({ canal, nome, status, classe }) => (
+              <li key={canal} className="flex min-h-[58px] items-center gap-3 py-2">
+                <IdentidadeCanal canal={canal} />
+                <div className="min-w-0 flex-1">
+                  <strong className="block text-sm">{nome}</strong>
+                  {!status && <p role="alert" className="text-xs text-erro">Não foi possível carregar a conta. Tente novamente.</p>}
                 </div>
-              ) : (
-                <>
-                  <p className={`mt-1 ${textoSuave}`}>
-                    {reconectar
-                      ? "Conecte o Mercado Livre de novo."
-                      : "Traga seus anúncios para o Pilar."}
-                  </p>
-                  {/* Âncora comum: o Link do Next.js prefetcha a rota e, no modo simulado, conecta sozinho. */}
+                {status && (canal === "mercado_livre" && !conectada ? (
                   <a
                     href="/api/integracoes/mercadolivre/conectar"
-                    className={`mt-3 w-full ${botao}`}
+                    className={`${classe} hover:underline`}
+                    aria-label={reconectar ? "Reconectar Mercado Livre" : "Conectar Mercado Livre"}
                   >
-                    Conectar Mercado Livre
+                    {status}
                   </a>
-                </>
-              )}
-            </li>
-            <li className="py-4">
-              <p className="font-medium">Enjoei</p>
-              <p className={`mt-1 ${textoSuave}`}>
-                <Link href="/pecas" className="text-destaque underline">
-                  Cadastre suas peças
-                </Link>{" "}
-                com o link do anúncio e registre as vendas à mão.
-              </p>
-            </li>
-            <li className="flex items-center justify-between gap-3 pt-4">
-              <p className="font-medium">Amazon</p>
-              <span className={selo.neutro}>Em breve</span>
-            </li>
+                ) : <span className={classe}>{status}</span>)}
+              </li>
+            ))}
           </ul>
         </section>
       </div>
+
+      <section aria-labelledby="pecas-recentes-titulo" className="mt-6 md:mt-7 md:rounded-2xl md:border md:border-borda md:bg-superficie">
+        <div className="flex items-center justify-between gap-3 pb-3 md:min-h-[68px] md:px-6 md:py-0">
+          <h2 id="pecas-recentes-titulo" className={subtitulo}>Peças recentes</h2>
+          <Link href="/pecas" className={linkAcao}>Ver todas <ArrowRight size={17} aria-hidden="true" /></Link>
+        </div>
+        <div className="rounded-2xl border border-borda bg-superficie md:border-0 md:pb-1">
+          {erroRecentes ? (
+            <p role="alert" className="px-6 py-5 text-sm text-erro">Não foi possível carregar as peças. Tente novamente.</p>
+          ) : recentes?.length ? (
+            <ListaPecas pecas={recentes} recentes />
+          ) : (
+            <p className="px-6 py-5 text-sm text-suave">Nenhuma peça cadastrada ainda.</p>
+          )}
+        </div>
+      </section>
     </>
   );
 }

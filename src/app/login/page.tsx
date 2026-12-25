@@ -1,7 +1,9 @@
+import { LockKeyhole, Mail } from "lucide-react";
 import { cookies } from "next/headers";
 import Image from "next/image";
-import arco from "@/assets/arco.jpg";
-import { campo, titulo } from "@/components/estilos";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { botaoSecundario, botaoTexto } from "@/components/estilos";
 import { Marca } from "@/components/marca";
 import {
   COOKIE_EMAIL_LOGIN,
@@ -10,18 +12,24 @@ import {
   mensagemErroLogin,
   segundosParaReenvio,
 } from "@/lib/login";
-import { enviarLink, usarOutroEmail } from "./actions";
+import { createClient } from "@/lib/supabase/server";
+import { entrarComCodigo, enviarLink, usarOutroEmail } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
 import { ConfirmacaoLogin } from "./confirmacao-login";
+import { FormCodigo } from "./form-codigo";
 
 export const metadata = { title: "Entrar · Pilar" };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ enviado?: string; erro?: string }>;
+  searchParams: Promise<{ enviado?: string; codigo?: string; erro?: string }>;
 }) {
-  const { enviado, erro } = await searchParams;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) redirect("/painel");
+
+  const { enviado, codigo, erro } = await searchParams;
   const cookieStore = await cookies();
   const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
   const enviadoEm = Number(cookieStore.get(COOKIE_REENVIO_LOGIN)?.value ?? 0);
@@ -29,60 +37,79 @@ export default async function LoginPage({
   const mensagemErro = mostrarConfirmacao ? null : mensagemErroLogin(erro);
 
   return (
-    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(28rem,2fr)_3fr]">
-      <div className="relative h-52 shrink-0 sm:h-72 lg:order-last lg:h-auto">
-        <Image
-          src={arco}
-          alt=""
-          fill
-          priority
-          sizes="(min-width: 1024px) 60vw, 100vw"
-          className="object-cover object-[72%_60%] lg:object-[74%_50%] dark:brightness-[.54] dark:saturate-[1.4]"
-        />
-      </div>
-      <main className="flex flex-1 flex-col px-6 py-8 lg:px-12">
-        <div className="mx-auto w-full max-w-[23rem]">
-          <Marca />
+    <div className="min-h-dvh bg-superficie lg:grid lg:grid-cols-[43fr_47fr]">
+      <div className="flex flex-col bg-painel px-6 py-5 text-white lg:px-[clamp(2rem,5vw,4.5rem)] lg:pt-[clamp(2rem,6dvh,4rem)] lg:pb-14">
+        <Marca />
+        <div className="my-auto hidden flex-col py-12 lg:flex">
+          <Image
+            src="/figma/armazem.svg"
+            width={554}
+            height={393}
+            alt=""
+            priority
+            unoptimized
+            className="mx-auto h-auto max-h-[40dvh] w-full object-contain"
+          />
+          <p className="mt-[clamp(2rem,8dvh,5.25rem)] text-[clamp(2rem,3.33vw,3rem)] leading-tight">
+            Estoque em<br /><strong>vários canais</strong>
+          </p>
+          <p className="mt-5 max-w-[43ch] text-base leading-relaxed text-[#d7e7f8] lg:text-lg">
+            Vincule os anúncios do Mercado Livre e do Enjoei e evite vender a mesma peça duas vezes.
+          </p>
         </div>
-        <div className="mx-auto w-full max-w-[23rem] py-10 lg:my-auto">
+      </div>
+      <main className="grid min-h-[calc(100dvh-72px)] place-items-center px-6 py-10 lg:min-h-dvh lg:px-12">
+        <div className="w-full max-w-[444px] pb-4">
+          <span className="mb-6 grid size-14 place-items-center rounded-full bg-nevoa text-destaque md:size-16" aria-hidden="true">
+            <Mail size={27} />
+          </span>
           {mostrarConfirmacao ? (
             <>
-              <h1 className={titulo}>Confira seu e-mail</h1>
+              <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Confira seu e-mail</h1>
               <ConfirmacaoLogin
                 email={email}
+                enviadoEm={enviadoEm}
                 segundosIniciais={segundosParaReenvio(enviadoEm)}
+                entrar={entrarComCodigo}
                 reenviar={enviarLink}
                 usarOutroEmail={usarOutroEmail}
               />
             </>
+          ) : codigo === "1" ? (
+            <>
+              <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Entrar com código</h1>
+              <p className="mt-3 mb-10 text-sm leading-relaxed text-suave md:text-base">
+                Informe o e-mail em que você recebeu o código.
+              </p>
+              <FormCodigo entrar={entrarComCodigo} />
+              <Link href="/login" className={`${botaoSecundario} mt-3 w-full`}>Pedir outro e-mail</Link>
+            </>
           ) : (
             <>
-              <h1 className={titulo}>Entre na sua conta</h1>
-              <p className="mt-3 text-suave">Nunca venda a mesma peça duas vezes.</p>
-              <form action={enviarLink} className="mt-8 flex flex-col">
-                <label htmlFor="email" className="text-sm font-medium">
-                  E-mail
+              <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Entrar no Pilar</h1>
+              <p className="mt-3 text-sm leading-relaxed text-suave md:text-base">O Pilar vai enviar um link para o seu e-mail.</p>
+              <form action={enviarLink} className="mt-10 flex flex-col gap-5">
+                <label className="campo-contornado">
+                  <span>E-mail</span>
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="voce@exemplo.com"
+                    aria-describedby={mensagemErro ? "email-erro email-ajuda" : "email-ajuda"}
+                  />
                 </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="voce@exemplo.com"
-                  aria-describedby={mensagemErro ? "email-erro email-ajuda" : "email-ajuda"}
-                  className={`mt-2 ${campo}`}
-                />
                 {mensagemErro && (
-                  <p id="email-erro" role="alert" className="mt-2 text-sm text-erro">
-                    {mensagemErro}
-                  </p>
+                  <p id="email-erro" role="alert" className="text-sm text-erro">{mensagemErro}</p>
                 )}
-                <p id="email-ajuda" className="mt-2 mb-6 text-sm text-suave">
-                  Você entra pelo link que enviamos, sem senha.
-                </p>
                 <BotaoEnviarLink />
+                <p id="email-ajuda" className="mt-1 flex items-center justify-center gap-2 text-center text-xs text-suave md:text-sm">
+                  <LockKeyhole size={15} aria-hidden="true" />
+                  Use o link para entrar sem senha.
+                </p>
               </form>
+              <Link href="/login?codigo=1" className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
             </>
           )}
         </div>

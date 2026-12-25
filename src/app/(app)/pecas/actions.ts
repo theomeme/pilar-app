@@ -22,34 +22,40 @@ function lerPeca(formData: FormData) {
   return { dados: { titulo, sku, quantidade, custo_centavos: custo } } as const;
 }
 
+/**
+ * Devolve o erro do banco, ou null se deu certo. Procura pela peça, e não pelo id de um anúncio,
+ * porque ela pode ter mais de um do Enjoei: nada no banco impede. Nesse caso, todos mudam juntos.
+ */
 async function salvarEnjoei(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   produtoId: string,
   url: string | null,
 ) {
-  const { data: atual } = await supabase
+  if (!url) {
+    const { error } = await supabase
+      .from("anuncios")
+      .delete()
+      .eq("produto_id", produtoId)
+      .eq("canal", "enjoei")
+      .eq("user_id", userId);
+    return error;
+  }
+
+  const { data: atualizados, error } = await supabase
     .from("anuncios")
-    .select("id")
+    .update({ url, atualizado_em: new Date().toISOString() })
     .eq("produto_id", produtoId)
     .eq("canal", "enjoei")
     .eq("user_id", userId)
-    .maybeSingle();
+    .select("id");
+  if (error) return error;
+  if (atualizados.length) return null;
 
-  if (!url) {
-    if (atual) await supabase.from("anuncios").delete().eq("id", atual.id).eq("user_id", userId);
-    return null;
-  }
-  const { error } = atual
-    ? await supabase
-        .from("anuncios")
-        .update({ url, atualizado_em: new Date().toISOString() })
-        .eq("id", atual.id)
-        .eq("user_id", userId)
-    : await supabase
-        .from("anuncios")
-        .insert({ user_id: userId, produto_id: produtoId, canal: "enjoei", url });
-  return error;
+  const { error: erroAoCriar } = await supabase
+    .from("anuncios")
+    .insert({ user_id: userId, produto_id: produtoId, canal: "enjoei", url });
+  return erroAoCriar;
 }
 
 export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> {
@@ -71,14 +77,17 @@ export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> 
     .single();
   if (error || !data) return { erro: "Não foi possível salvar a peça." };
 
-  if (await salvarEnjoei(supabase, user.id, data.id, enjoei))
+  if (enjoei && (await salvarEnjoei(supabase, user.id, data.id, enjoei)))
     return { erro: "A peça foi salva, mas o link do Enjoei não." };
 
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   redirect("/pecas");
 }
 
-export async function atualizarPeca(id: string, _: Estado, formData: FormData): Promise<Estado> {
+/** `versao` é o `atualizado_em` da peça que a página mostrou: toda venda e toda edição mudam esse valor. */
+export async function atualizarPeca(id: string, versao: string, _: Estado, formData: FormData): Promise<Estado> {
   const lido = lerPeca(formData);
   if ("erro" in lido) return { erro: lido.erro };
   const enjoei = lerLinkEnjoei(formData);
@@ -90,30 +99,41 @@ export async function atualizarPeca(id: string, _: Estado, formData: FormData): 
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { error } = await supabase
+  const { data: salvas, error } = await supabase
     .from("produtos")
     .update({ ...lido.dados, atualizado_em: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("atualizado_em", versao)
+    .select("id");
   if (error) return { erro: "Não foi possível salvar as alterações." };
+  if (!salvas.length) {
+    revalidatePath(`/pecas/${id}`);
+    return { erro: "Esta peça mudou depois que você abriu a página. Veja os dados atuais e refaça sua alteração." };
+  }
 
-  if (await salvarEnjoei(supabase, user.id, id, enjoei))
-    return { erro: "As alterações foram salvas, mas o link do Enjoei não." };
-
+  const erroEnjoei = await salvarEnjoei(supabase, user.id, id, enjoei);
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   revalidatePath(`/pecas/${id}`);
+  if (erroEnjoei) return { erro: "As alterações foram salvas, mas o link do Enjoei não." };
   return { ok: "Alterações salvas." };
 }
 
-export async function excluirPeca(id: string) {
+export async function excluirPeca(id: string): Promise<Estado> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  await supabase.from("produtos").delete().eq("id", id).eq("user_id", user.id);
+  const { error } = await supabase.from("produtos").delete().eq("id", id).eq("user_id", user.id);
+  if (error) return { erro: "Não foi possível excluir a peça." };
+
   revalidatePath("/pecas");
+  revalidatePath("/painel");
+  revalidatePath("/canais");
   redirect("/pecas");
 }
 
@@ -141,12 +161,13 @@ export async function venderNoEnjoei(id: string, _: Estado, formData: FormData):
   }
 
   revalidatePath("/pecas");
-  revalidatePath(`/pecas/${id}`);
   revalidatePath("/painel");
+  revalidatePath("/canais");
+  revalidatePath(`/pecas/${id}`);
   return {
     ok:
       restante === 0
-        ? "Venda registrada. A peça zerou e os anúncios nos outros canais vão ser pausados."
+        ? "Venda registrada. Era a última unidade."
         : `Venda registrada. Restam ${restante}.`,
   };
 }

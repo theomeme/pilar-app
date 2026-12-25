@@ -39,6 +39,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
   - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`.
   - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
   - Toda tabela tem `user_id` e **RLS** para o vendedor ver só os próprios dados. Tabela nova sem RLS não entra.
+  - Tabela ou view nova, ou recriada, leva na mesma migration um `grant` para `authenticated`, só com o que o app usa. O Supabase não libera mais sozinho, e quem confere é `src/testes/permissoes.test.ts`.
   - Operações que precisam ser atômicas (ex.: baixar estoque e pausar anúncios) vão em função SQL (`registrar_venda_manual`), não em várias chamadas do cliente.
 - **Migrations:** arquivos novos e numerados em `supabase/migrations/` (`0003_...sql`). Nunca edite uma migration já mergeada; crie outra. Comente o porquê em português.
 
@@ -48,7 +49,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - `anuncios` liga um produto a um canal (`mercado_livre`, `amazon`, `enjoei`). No Enjoei guardamos só o link (não há API pública).
 - `contas_canal` guarda as contas conectadas; tokens OAuth **sempre criptografados**, nunca em texto puro (LGPD).
 - `pedidos` registra vendas; `eventos_sync` é o log de cada ação de sincronização (pausar, alertar, reenviar).
-- View `valor_estoque`: preço de venda × quantidade. Peças sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`.
+- View `valor_estoque`: preço de venda × quantidade. Peças sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`. Peças com estoque e anúncio, mas nenhum ativo, também ficam de fora e são contadas em `pecas_pausadas`.
 
 Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada.
 
