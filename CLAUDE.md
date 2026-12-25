@@ -39,6 +39,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
   - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`.
   - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
   - Toda tabela tem `user_id` e **RLS** para o vendedor ver só os próprios dados. Tabela nova sem RLS não entra.
+  - Tabela ou view nova, ou recriada, leva na mesma migration um `grant` para `authenticated`, só com o que o app usa. O Supabase não libera mais sozinho, e quem confere é `src/testes/permissoes.test.ts`.
   - Operações que precisam ser atômicas (ex.: baixar estoque e pausar anúncios) vão em função SQL (`registrar_venda_manual`), não em várias chamadas do cliente.
 - **Migrations:** arquivos novos e numerados em `supabase/migrations/` (`0003_...sql`). Nunca edite uma migration já mergeada; crie outra. Comente o porquê em português.
 
