@@ -76,7 +76,7 @@ describe("login", () => {
   it("mostra só mensagens em português, sem código técnico", () => {
     expect(mensagemErroLogin("limite")).toBe(MENSAGEM_LIMITE_HORA);
     expect(mensagemErroLogin("navegador")).toBe(
-      "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.",
+      "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça outro abaixo e use o código do novo e-mail, ou abra o link neste mesmo navegador.",
     );
     expect(mensagemErroLogin("navegador")).toBe(MENSAGEM_OUTRO_NAVEGADOR);
     expect(mensagemErroLogin("link")).toBe(MENSAGEM_LINK_EXPIRADO);

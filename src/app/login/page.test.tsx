@@ -119,17 +119,18 @@ describe("Login", () => {
     expect(screen.getByText(MENSAGEM_FALHA_ENVIO)).toBeInTheDocument();
   });
 
-  it("mostra o aviso de outro navegador e o formulário para pedir um novo link", async () => {
+  it("mostra o aviso de outro navegador, o formulário e a entrada por código", async () => {
     await renderLogin({ erro: "navegador" });
     expect(
       screen.getByText(
-        "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.",
+        "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça outro abaixo e use o código do novo e-mail, ou abra o link neste mesmo navegador.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(MENSAGEM_OUTRO_NAVEGADOR)).toBeInTheDocument();
     expect(screen.queryByText(MENSAGEM_FALHA_ENVIO)).not.toBeInTheDocument();
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Receber link de acesso" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Já tenho um código" })).toBeInTheDocument();
   });
 
   it("mostra o aviso de link expirado ou já usado", async () => {

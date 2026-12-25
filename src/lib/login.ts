@@ -13,7 +13,7 @@ export const MENSAGEM_FALHA_ENVIO = "Não foi possível enviar o link. Tente de 
 export const MENSAGEM_LIMITE_HORA =
   "Muitos pedidos de link em pouco tempo. Espere um pouco e tente de novo. Se um link já chegou, use o mais recente.";
 export const MENSAGEM_OUTRO_NAVEGADOR =
-  "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.";
+  "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça outro abaixo e use o código do novo e-mail, ou abra o link neste mesmo navegador.";
 export const MENSAGEM_LINK_EXPIRADO = "Esse link expirou ou já foi usado. Peça um novo abaixo.";
 
 export const MENSAGEM_CODIGO_FORMATO = "Digite o código numérico que chegou no e-mail.";
