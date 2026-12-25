@@ -10,7 +10,7 @@ O vendedor informa o e-mail e recebe um link e um código. Se ele abre o link no
 - `acesso-codigo` entra com o código, na confirmação ou em `/login?codigo=1` em outro navegador.
 - `acesso-ja-entrou` redireciona `/login` para `/painel` quando já há sessão.
 - `acesso-protecao` redireciona `/painel`, `/pecas` e `/pecas/nova` para `/login` sem sessão.
-- `acesso-erro` mostra o aviso de mesmo navegador ou de link expirado quando o callback falha.
+- `acesso-erro` mostra o aviso de outro navegador ou de link expirado quando o callback falha.
 - `acesso-sair` encerra a sessão pelo botão Sair.
 
 ## How to get to it (user POV)
@@ -31,7 +31,7 @@ Pré-condições:
 - **Entrar com o código.** Leia os 6 dígitos no e-mail do Mailpit. Num contexto novo, abra `/login`, clique em `Já tenho um código`, preencha `getByLabel("E-mail")` e `getByLabel("Código")` e clique em `Entrar`. A URL final é `/painel`. No contexto que pediu, só o código é necessário. Código errado mostra "Código errado. Confira o código do e-mail mais recente." e continua na tela; em outro contexto, "Código errado ou vencido. Confira o e-mail mais recente ou peça outro."
 - **Já entrou.** Logado, `pagina.goto(APP_URL + "/login")`. A URL final é `/painel`.
 - **Proteção.** Num contexto novo, `pagina.goto(APP_URL + "/pecas")`. A URL final é `/login`.
-- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Não conseguimos concluir o login com esse link. Abra o link no mesmo navegador em que você pediu, ou peça um novo aqui."
+- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça outro abaixo e use o código do novo e-mail, ou abra o link neste mesmo navegador."
 - **Sair.** Logado, clique em `getByRole("button", { name: "Sair" })`. A URL vira `/login`, e `pagina.goto(APP_URL + "/painel")` volta para `/login`.
 - **Prova.** Screenshot e ARIA de `/login?enviado=1`, de `/acesso-confirmado` com a aba do pedido aberta, de `/painel` logado e de `/login` após Sair.
 
