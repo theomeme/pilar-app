@@ -4,14 +4,14 @@ import { Eye, EyeOff } from "lucide-react";
 import Image from "next/image";
 import { useState, type CSSProperties } from "react";
 import { reais } from "@/lib/dinheiro";
-import { textoPecasEmEstoque, textoPecasSemPreco } from "@/lib/estoque";
+import { textoPecasEmEstoque, textoPecasPausadas, textoPecasSemPreco } from "@/lib/estoque";
 
 type Estoque = {
   valor: number;
   quantidade: number;
-  /** null: a contagem de peças falhou. */
-  comPreco: number | null;
+  comPreco: number;
   semPreco: number;
+  pausadas: number;
 };
 
 /** `estoque` null: a consulta falhou, e o cartão avisa em vez de mostrar zeros. */
@@ -50,6 +50,9 @@ export function ResumoEstoque({ estoque }: { estoque: Estoque | null }) {
               {valor}
             </p>
             <p className="mt-0.5 text-xs text-[#d7e7f8] md:text-sm">Soma dos preços de venda</p>
+            {estoque.pausadas > 0 && (
+              <p className="mt-0.5 text-xs text-[#d7e7f8]">{textoPecasPausadas(estoque.pausadas)}</p>
+            )}
           </>
         ) : (
           <p role="alert" className="mt-1 max-w-[85%] text-sm font-semibold md:text-base">

@@ -26,21 +26,16 @@ export default async function PainelPage({
     { data: estoque, error: erroEstoque },
     { data: conta, error: erroConta },
     { data: recentes, error: erroRecentes },
-    // A contagem é um HEAD: num 404 o cliente do Supabase devolve `error` null.
-    // Já `count` vem null em qualquer falha.
-    { count: total },
   ] = await Promise.all([
-    supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_sem_preco").maybeSingle(),
+    supabase.from("valor_estoque").select("pecas, valor_centavos, pecas_com_preco, pecas_sem_preco, pecas_pausadas").maybeSingle(),
     supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
     supabase.from("produtos").select(CAMPOS_PECA).order("criado_em", { ascending: false })
       .order("id").limit(5).overrideTypes<PecaCatalogo[], { merge: false }>(),
-    supabase.from("produtos").select("id", { count: "exact", head: true }),
   ]);
 
   const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
   const conectada = Boolean(conta) && !reconectar;
-  const semPreco = Number(estoque?.pecas_sem_preco ?? 0);
   const canais = [
     { canal: "mercado_livre", nome: "Mercado Livre", status: erroConta ? null : conectada ? "Conectado" : reconectar ? "Reconectar" : "Conectar", classe: conectada ? selo.sucesso : selo.manual },
     { canal: "enjoei", nome: "Enjoei", status: "Manual", classe: selo.manual },
@@ -60,8 +55,9 @@ export default async function PainelPage({
           estoque={erroEstoque ? null : {
             valor: Number(estoque?.valor_centavos ?? 0),
             quantidade: Number(estoque?.pecas ?? 0),
-            comPreco: total === null ? null : Math.max(0, total - semPreco),
-            semPreco,
+            comPreco: Number(estoque?.pecas_com_preco ?? 0),
+            semPreco: Number(estoque?.pecas_sem_preco ?? 0),
+            pausadas: Number(estoque?.pecas_pausadas ?? 0),
           }}
         />
 

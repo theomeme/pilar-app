@@ -20,8 +20,8 @@ export function precoDaPeca(anuncios: PecaCatalogo["anuncios"]): number | null {
   const comPreco = anuncios.filter((anuncio) => anuncio.preco_centavos !== null);
   // Mesma prioridade da visão valor_estoque.
   comPreco.sort((a, b) =>
-    Number(b.canal === "mercado_livre") - Number(a.canal === "mercado_livre")
-    || Number(b.status === "ativo") - Number(a.status === "ativo")
+    Number(b.status === "ativo") - Number(a.status === "ativo")
+    || Number(b.canal === "mercado_livre") - Number(a.canal === "mercado_livre")
     || Date.parse(b.atualizado_em) - Date.parse(a.atualizado_em),
   );
   return comPreco[0]?.preco_centavos ?? null;

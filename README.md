@@ -51,6 +51,7 @@ Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
 7. [0007_confirmar_pausa_manual.sql](supabase/migrations/0007_confirmar_pausa_manual.sql) cria a função do botão **Já pausei**, que marca o anúncio como pausado e conclui os eventos pendentes dele.
 8. [0008_juntar_pecas.sql](supabase/migrations/0008_juntar_pecas.sql) cria a função que junta duas peças numa só, com um estoque e todos os anúncios.
 9. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
+10. [0011_valor_estoque_so_ativos.sql](supabase/migrations/0011_valor_estoque_so_ativos.sql) tira do valor do estoque as peças sem anúncio ativo e conta quantas ficaram de fora. O painel depende dela.
 
 Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
 

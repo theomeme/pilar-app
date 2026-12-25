@@ -48,7 +48,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - `anuncios` liga um produto a um canal (`mercado_livre`, `amazon`, `enjoei`). No Enjoei guardamos só o link (não há API pública).
 - `contas_canal` guarda as contas conectadas; tokens OAuth **sempre criptografados**, nunca em texto puro (LGPD).
 - `pedidos` registra vendas; `eventos_sync` é o log de cada ação de sincronização (pausar, alertar, reenviar).
-- View `valor_estoque`: preço de venda × quantidade. Peças sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`.
+- View `valor_estoque`: preço de venda × quantidade. Peças sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`. Peças com estoque e anúncio, mas nenhum ativo, também ficam de fora e são contadas em `pecas_pausadas`.
 
 Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada.
 
