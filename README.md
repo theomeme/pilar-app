@@ -107,8 +107,8 @@ O botão **Vendi no Enjoei** chama a função [`registrar_venda_manual`](supabas
 ```mermaid
 flowchart TD
     venda["Vendi no Enjoei"] --> baixa["Baixa 1 unidade<br/>e grava o pedido"]
-    baixa -- Ainda há estoque --> ativos["Anúncios<br/>seguem ativos"]
     baixa -- Estoque zerou --> sino["O sino mostra<br/>o que pausar"]
+    baixa -- Ainda há estoque --> ativos["Anúncios<br/>seguem ativos"]
     sino --> pausa["Vendedor pausa<br/>e confirma"]
 ```
 
