@@ -1,102 +1,317 @@
-# Pilar · Aplicativo
+<a id="readme-top"></a>
 
-O Pilar ajuda vendedores de peças únicas a controlar o catálogo e o valor do estoque. O objetivo é evitar que a mesma peça seja vendida duas vezes quando aparece em mais de um marketplace.
+<div align="center">
 
-[Lista de espera](https://a3-kickoff-landpage.pages.dev/) · [Landing page](https://github.com/theomeme/pilar-landpage) · [Plano do MVP](https://claude.ai/artifact/X5aZKPn4G2WM9h9NLGjvip)
+<a href="https://pilar-app.vercel.app">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/logo-escuro.svg">
+    <img src="docs/imagens/logo-claro.svg" alt="Logotipo do Pilar" width="76" height="76">
+  </picture>
+</a>
 
-## Estado do produto
+<h1>Pilar</h1>
 
-| Área | Disponível no MVP |
+Controle de estoque para quem vende peças únicas em mais de um canal.<br>
+**O objetivo é nunca vender a mesma peça duas vezes.**
+
+[![CI][ci-selo]][ci-url]
+[![Licença: proprietária][licenca-selo]][licenca-url]
+[![Status: MVP em desenvolvimento][status-selo]][status-url]
+
+[**Abrir o app**](https://pilar-app.vercel.app) ·
+[Simular uma venda](https://a3-kickoff-landpage.pages.dev/#como-funciona) ·
+[Lista de espera](https://a3-kickoff-landpage.pages.dev/#lista) ·
+[Relatar um problema](https://github.com/theomeme/pilar-app/issues/new)
+
+</div>
+
+<details>
+  <summary>Índice</summary>
+  <ol>
+    <li>
+      <a href="#sobre-o-projeto">Sobre o projeto</a>
+      <ul>
+        <li><a href="#o-que-já-funciona">O que já funciona</a></li>
+        <li><a href="#feito-com">Feito com</a></li>
+      </ul>
+    </li>
+    <li><a href="#como-uma-venda-altera-o-estoque">Como uma venda altera o estoque</a></li>
+    <li>
+      <a href="#como-rodar-localmente">Como rodar localmente</a>
+      <ul>
+        <li><a href="#pré-requisitos">Pré-requisitos</a></li>
+        <li><a href="#instalação">Instalação</a></li>
+        <li><a href="#variáveis-de-ambiente">Variáveis de ambiente</a></li>
+        <li><a href="#comandos">Comandos</a></li>
+      </ul>
+    </li>
+    <li><a href="#uso">Uso</a></li>
+    <li>
+      <a href="#arquitetura">Arquitetura</a>
+      <ul>
+        <li><a href="#modelo-de-dados">Modelo de dados</a></li>
+        <li><a href="#organização-do-código">Organização do código</a></li>
+        <li><a href="#proteção-dos-dados">Proteção dos dados</a></li>
+      </ul>
+    </li>
+    <li><a href="#próximos-passos">Próximos passos</a></li>
+    <li><a href="#como-contribuir">Como contribuir</a></li>
+    <li><a href="#licença">Licença</a></li>
+    <li><a href="#contato">Contato</a></li>
+    <li><a href="#agradecimentos">Agradecimentos</a></li>
+  </ol>
+</details>
+
+## Sobre o projeto
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel-escuro.png">
+  <img src="docs/imagens/painel-claro.png" alt="Painel do Pilar com o valor do estoque, os canais de venda e as peças recentes">
+</picture>
+<p align="center"><sub>Painel do Pilar com dados fictícios.</sub></p>
+
+Um brechó costuma ter uma unidade de cada peça e anunciar essa unidade em mais de um lugar. Se ela é vendida em um canal e o anúncio continua ativo em outro, a mesma peça pode ser vendida de novo.
+
+No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada aos seus anúncios no Mercado Livre e no Enjoei. Quando o estoque zera, o app mostra quais anúncios ainda precisam ser pausados.
+
+### O que já funciona
+
+| Área | O que o vendedor faz |
 | --- | --- |
-| Acesso | Login por link ou código enviado ao e-mail do vendedor |
-| Catálogo | Cadastro, edição e exclusão de peças com título, SKU, quantidade e custo unitário |
-| Enjoei | Vínculo com o anúncio e registro manual da venda |
-| Painel | Quantidade de peças e valor total do estoque a preço de venda |
-| Mercado Livre | Conexão da conta e importação dos anúncios |
-| Avisos | Sino com os anúncios que o vendedor precisa pausar depois que a peça sai do estoque |
-| Peças repetidas | Junção da peça importada com a que o vendedor já tinha cadastrado, para ficar um estoque só |
+| Acesso | Entra sem senha, por link ou código enviado ao e-mail |
+| Catálogo | Cadastra, edita, exclui, busca e filtra peças com título, SKU, quantidade e custo unitário |
+| Mercado Livre | Conecta a conta e importa os anúncios ativos e pausados |
+| Enjoei | Vincula o link do anúncio à peça e registra a venda à mão |
+| Painel | Vê quantas peças tem e quanto vale o estoque a preço de venda |
+| Avisos | Recebe no sino os anúncios que precisa pausar quando a peça sai do estoque |
+| Peças repetidas | Junta a peça importada com a que já tinha cadastrado, para ficar um estoque só |
+| Tema | Escolhe entre claro, escuro ou o do sistema |
 
-**Em desenvolvimento** · Amazon, processamento automático de vendas e pausa de anúncios nos outros canais. A [demonstração pública](https://a3-kickoff-landpage.pages.dev/#como-funciona) usa dados de exemplo.
+**A pausa nos canais ainda é manual.** O Pilar avisa, e o vendedor pausa o anúncio. A pausa automática está nos [próximos passos](#próximos-passos).
+
+### Feito com
+
+[![Next.js 15][next-selo]][next-url]
+[![React 19][react-selo]][react-url]
+[![TypeScript 5][typescript-selo]][typescript-url]
+[![Tailwind CSS 4][tailwind-selo]][tailwind-url]
+[![Supabase][supabase-selo]][supabase-url]
+[![Vercel][vercel-selo]][vercel-url]
+
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Como uma venda altera o estoque
 
-Ao selecionar **Vendi no Enjoei**, o aplicativo chama a função [`registrar_venda_manual`](supabase/migrations/0002_venda_manual.sql) no PostgreSQL. Em uma única transação, ela baixa uma unidade e grava o pedido. Se o saldo chegar a zero, a função marca o anúncio vinculado como pausado no banco e registra eventos para os demais anúncios ativos da peça.
+O botão **Vendi no Enjoei** chama a função [`registrar_venda_manual`](supabase/migrations/0003_hardening_venda_manual.sql) no PostgreSQL. Em uma única transação, ela baixa uma unidade e grava o pedido. Se era a última unidade, também marca o anúncio do Enjoei como pausado e registra um evento para cada outro anúncio ativo da peça. Se algo falhar, nada é gravado.
 
-Esses eventos ficam na tabela `eventos_sync`. A execução da pausa nos marketplaces ainda depende das integrações externas. Até lá, o sino do cabeçalho lista os anúncios ativos de peças sem estoque. O vendedor pausa no canal e toca em **Já pausei**, que chama a função [`confirmar_pausa_manual`](supabase/migrations/0007_confirmar_pausa_manual.sql). Se uma nova importação encontrar o anúncio ativo, o aviso volta.
-
-## Ambiente de desenvolvimento
-
-O aplicativo usa **Next.js 15** com App Router, **React 19**, **TypeScript** e **Tailwind CSS 4**. O Supabase fornece autenticação e banco PostgreSQL.
-
-### 1. Instale as dependências
-
-Use Node.js com npm e um projeto Supabase de desenvolvimento.
-
-```sh
-git clone https://github.com/theomeme/pilar-app.git
-cd pilar-app
-npm ci
+```mermaid
+flowchart TD
+    venda["Vendi no Enjoei"] --> baixa["Baixa 1 unidade<br/>e grava o pedido"]
+    baixa -- Estoque zerou --> sino["O sino mostra<br/>o que pausar"]
+    baixa -- Ainda há estoque --> ativos["Anúncios<br/>seguem ativos"]
+    sino --> pausa["Vendedor pausa<br/>e confirma"]
 ```
 
-### 2. Prepare o Supabase
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/aviso-escuro.png">
+    <img src="docs/imagens/aviso-claro.png" alt="Aviso do sino: a bolsa de couro caramelo está sem estoque, mas o anúncio no Mercado Livre continua ativo. Botões Abrir anúncio e Já pausei" width="424">
+  </picture>
+</p>
 
-Em um projeto novo, execute as migrações no SQL Editor nesta ordem.
+O sino lista todo anúncio ativo de peça sem estoque. O botão **Já pausei** chama a função [`confirmar_pausa_manual`](supabase/migrations/0007_confirmar_pausa_manual.sql), que marca o anúncio como pausado e conclui o evento. Se uma nova importação do Mercado Livre encontrar o anúncio ainda ativo, o aviso volta.
 
-1. [0001_init.sql](supabase/migrations/0001_init.sql) cria as tabelas, as políticas de acesso por vendedor e a visão `valor_estoque`.
-2. [0002_venda_manual.sql](supabase/migrations/0002_venda_manual.sql) cria a função que registra a venda e atualiza o saldo.
-3. [0003_hardening_venda_manual.sql](supabase/migrations/0003_hardening_venda_manual.sql) reforça essa função: sessão obrigatória, valores não negativos e filtro pelo vendedor.
-4. [0004_mercado_livre.sql](supabase/migrations/0004_mercado_livre.sql) prepara a conexão da conta do Mercado Livre.
-5. [0005_valor_estoque_preco_venda.sql](supabase/migrations/0005_valor_estoque_preco_venda.sql) grava a importação atômica e passa o valor do estoque para preço de venda × quantidade.
-6. [0006_chaves_por_vendedor.sql](supabase/migrations/0006_chaves_por_vendedor.sql) prende cada referência e cada número de venda ao vendedor da linha e protege o histórico de vendas e eventos.
-7. [0007_confirmar_pausa_manual.sql](supabase/migrations/0007_confirmar_pausa_manual.sql) cria a função do botão **Já pausei**, que marca o anúncio como pausado e conclui os eventos pendentes dele.
-8. [0008_juntar_pecas.sql](supabase/migrations/0008_juntar_pecas.sql) cria a função que junta duas peças numa só, com um estoque e todos os anúncios.
-9. [0009_valor_estoque_bigint.sql](supabase/migrations/0009_valor_estoque_bigint.sql) calcula o valor do estoque em `bigint`, para que um anúncio de preço e quantidade altos não derrube o total.
-10. [0011_valor_estoque_so_ativos.sql](supabase/migrations/0011_valor_estoque_so_ativos.sql) tira do valor do estoque as peças sem anúncio ativo e conta quantas ficaram de fora. O painel depende dela.
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
-Por último, execute [0010_permissoes_tabelas.sql](supabase/migrations/0010_permissoes_tabelas.sql), que libera as tabelas e a visão `valor_estoque` para o vendedor logado. O Supabase não faz mais isso sozinho, e a `0005` recria a visão sem essa permissão.
+## Como rodar localmente
 
-Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback` para permitir o retorno após o login.
+O código é proprietário. Este passo a passo é para quem tem autorização para trabalhar no projeto. Veja a [licença](#licença).
 
-Em **Authentication → Emails**, cole [acesso.html](supabase/templates/acesso.html) nos modelos **Magic link** e **Confirm signup**, para que o e-mail traga o código além do link.
+### Pré-requisitos
 
-### 3. Configure o ambiente local
+- [Node.js](https://nodejs.org/) 22, a partir da 22.22.2. É a linha usada no CI. Também servem a 24, a partir da 24.15, e a 26 ou mais nova.
+- Um projeto no [Supabase](https://supabase.com/) só para desenvolvimento.
 
-Crie `.env.local` na raiz do projeto e preencha as variáveis com os valores do seu ambiente de desenvolvimento.
+### Instalação
 
-```dotenv
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
-```
+1. Clone o repositório e instale as dependências.
 
-Para exercitar a conexão com o Mercado Livre sem chamar a API, acrescente também `ML_MOCK=1` e uma `ML_TOKEN_KEY` com 32 bytes em base64. As demais variáveis do Mercado Livre estão em `.env.example`, sem valor real.
+   ```sh
+   git clone https://github.com/theomeme/pilar-app.git
+   cd pilar-app
+   npm ci
+   ```
 
-### 4. Inicie o aplicativo
+2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0011`.
 
-```sh
-npm run dev
-```
+   <details>
+   <summary>O que cada migration faz</summary>
 
-Abra [localhost:3000](http://localhost:3000) e solicite o link de acesso. Para conferir o fluxo, cadastre uma peça com uma unidade, custo de R$ 35,90 e um link do Enjoei. Registre a venda na ficha da peça. O painel deve exibir uma unidade a menos. Sem preço de venda, essa peça fica de fora do total.
+   | Migration | O que muda |
+   | --- | --- |
+   | [`0001`](supabase/migrations/0001_init.sql) | Cria as tabelas, as políticas de acesso por vendedor e a view `valor_estoque` |
+   | [`0002`](supabase/migrations/0002_venda_manual.sql) | Cria a função que registra a venda e baixa o estoque |
+   | [`0003`](supabase/migrations/0003_hardening_venda_manual.sql) | Reforça essa função: sessão obrigatória, valores não negativos e filtro pelo vendedor |
+   | [`0004`](supabase/migrations/0004_mercado_livre.sql) | Prepara a conexão da conta do Mercado Livre |
+   | [`0005`](supabase/migrations/0005_valor_estoque_preco_venda.sql) | Cria a função que importa os anúncios e passa o valor do estoque para preço de venda × quantidade |
+   | [`0006`](supabase/migrations/0006_chaves_por_vendedor.sql) | Prende cada referência e cada número de venda ao vendedor da linha e protege o histórico |
+   | [`0007`](supabase/migrations/0007_confirmar_pausa_manual.sql) | Cria a função do botão **Já pausei** |
+   | [`0008`](supabase/migrations/0008_juntar_pecas.sql) | Cria a função que junta duas peças numa só, com um estoque e todos os anúncios |
+   | [`0009`](supabase/migrations/0009_valor_estoque_bigint.sql) | Calcula o valor do estoque em `bigint`, para preço e quantidade altos não derrubarem o total |
+   | [`0010`](supabase/migrations/0010_permissoes_tabelas.sql) | Libera as tabelas e a view para o vendedor logado, o que o Supabase não faz mais sozinho |
+   | [`0011`](supabase/migrations/0011_valor_estoque_so_ativos.sql) | Tira as peças pausadas do valor do estoque e conta quantas ficaram de fora |
 
-## Comandos
+   Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0011` em seguida.
 
-| Comando | Finalidade |
+   </details>
+
+3. Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback`.
+
+4. Em **Authentication → Emails**, cole [`acesso.html`](supabase/templates/acesso.html) nos modelos **Magic link** e **Confirm signup**. Sem isso, o e-mail traz o link, mas não o código.
+
+5. Copie o arquivo de exemplo e preencha as [variáveis](#variáveis-de-ambiente) que começam com `NEXT_PUBLIC_`.
+
+   ```sh
+   cp .env.example .env.local
+   ```
+
+6. Inicie o app e abra [localhost:3000](http://localhost:3000).
+
+   ```sh
+   npm run dev
+   ```
+
+**Com Docker**, `npx supabase start` substitui os passos 2 a 4: ele sobe um Supabase local com as migrations, o retorno do login e o modelo de e-mail deste repositório. Copie para o `.env.local` os valores **Project URL** e **Publishable** que o comando mostrar. Os e-mails de acesso chegam em [localhost:54324](http://localhost:54324).
+
+### Variáveis de ambiente
+
+| Variável | Necessária para | Valor |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Rodar o app | URL do projeto no Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Rodar o app | Chave **Publishable** do projeto. A antiga `anon` também serve |
+| `NEXT_PUBLIC_SITE_URL` | Rodar o app | Endereço usado no link de acesso. Localmente, `http://localhost:3000` |
+| `ML_TOKEN_KEY` | Mercado Livre real ou simulado | Chave de 32 bytes em base64 que criptografa os tokens. Para gerar:<br>`openssl rand -base64 32` |
+| `ML_MOCK` | Mercado Livre simulado | `1`. Não tem efeito em produção |
+| `ML_CLIENT_ID`, `ML_CLIENT_SECRET` e `ML_REDIRECT_URI` | Mercado Livre real | Credenciais e endereço de retorno do aplicativo criado no Mercado Livre |
+
+### Comandos
+
+| Comando | O que faz |
 | --- | --- |
-| `npm run dev` | Iniciar o servidor de desenvolvimento |
-| `npm run lint` | Verificar o código com ESLint |
-| `npm run typecheck` | Validar os tipos sem gerar arquivos de saída |
-| `npm test` | Rodar os testes automatizados |
-| `npm run build` | Gerar a versão de produção |
-| `npm start` | Servir a versão gerada pelo build |
+| `npm run dev` | Inicia o servidor de desenvolvimento |
+| `npm run lint` | Verifica o código com ESLint |
+| `npm run typecheck` | Valida os tipos sem gerar arquivos |
+| `npm test` | Roda os testes automatizados com Vitest |
+| `npm run build` | Gera a versão de produção |
+| `npm start` | Serve a versão gerada pelo build |
 
-## Organização do código
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
-- [src/app/](src/app/) reúne as rotas, o login, o painel e as ações de catálogo.
-- [src/components/](src/components/) contém os formulários de peças e vendas.
-- [src/lib/](src/lib/) concentra os clientes do Supabase e a conversão entre reais e centavos.
-- [supabase/migrations/](supabase/migrations/) mantém o histórico do esquema e das funções do banco.
+## Uso
+
+Com o app aberto, este roteiro passa pelo fluxo principal:
+
+1. Entre com o seu e-mail, pelo link ou pelo código.
+2. Toque em **Nova peça** e cadastre uma peça com uma unidade e um link do Enjoei, como `https://www.enjoei.com.br/p/exemplo`.
+3. Abra a peça, toque em **Vendi no Enjoei**, informe o preço e confirme a venda.
+4. Volte ao **Painel**. A peça saiu da contagem de estoque.
+
+Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre.
+
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
+
+## Arquitetura
+
+Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servidor, as alterações do vendedor passam por Server Actions e o que precisa ser atômico fica em funções SQL.
+
+### Modelo de dados
+
+| Tabela ou view | O que guarda |
+| --- | --- |
+| `produtos` | A peça, com quantidade e custo |
+| `anuncios` | O anúncio da peça em um canal, com link, preço e status |
+| `contas_canal` | A conta conectada, com os tokens criptografados |
+| `pedidos` | As vendas |
+| `eventos_sync` | As pausas pendentes e confirmadas |
+| `valor_estoque` | O total do estoque a preço de venda, sem as peças pausadas |
+
+### Organização do código
+
+| Pasta | Conteúdo |
+| --- | --- |
+| [`src/app/`](src/app/) | Rotas, login, painel e Server Actions |
+| [`src/components/`](src/components/) | Formulários, listas, diálogos e avisos |
+| [`src/lib/`](src/lib/) | Regras do catálogo, clientes do Supabase e conversão entre reais e centavos |
+| [`src/lib/mercado-livre/`](src/lib/mercado-livre/) | Conexão da conta, criptografia dos tokens e importação dos anúncios |
+| [`src/testes/`](src/testes/) | Testes que rodam as migrations em um Postgres em memória |
+| [`supabase/migrations/`](supabase/migrations/) | Tabelas, políticas de acesso e funções do banco |
+
+### Proteção dos dados
+
+- Toda tabela tem Row Level Security. O vendedor só lê e altera as próprias linhas.
+- Os tokens do Mercado Livre são gravados com AES-256-GCM.
+- A sessão fica em um cookie `httpOnly`, que os scripts da página não conseguem ler.
+- Vendas e eventos são histórico: o vendedor cria e consulta, mas não apaga.
+
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
+
+## Próximos passos
+
+- [ ] Receber as vendas do Mercado Livre e baixar o estoque sozinho
+- [ ] Pausar automaticamente os anúncios nos outros canais
+- [ ] Conectar a Amazon
+- [ ] Enviar alertas por e-mail
+
+Nota fiscal, etiquetas e frete, Shopee, criação e edição de anúncios, precificação e app nativo ficam fora do MVP.
+
+## Como contribuir
+
+O projeto não é open source, e a [licença](#licença) não permite reutilizar o código. Se encontrar um problema, abra uma [issue](https://github.com/theomeme/pilar-app/issues/new).
+
+Para quem trabalha no projeto:
+
+1. Crie um branch a partir da `main`, que não recebe push direto.
+2. Siga as convenções do [CLAUDE.md](CLAUDE.md) e as [regras de arquitetura](ARCHITECTURE_RULES.md).
+3. Rode `npm run lint`, `npm run typecheck` e `npm test`. Se mexeu em rotas ou configuração, rode também `npm run build`.
+4. Abra o PR em português, descrevendo o que muda para o vendedor.
+
+Cada PR passa pelo [CI](.github/workflows/ci.yml), que repete essas verificações, e pelo [PR Guard](.github/workflows/pr-guard.yml), que revisa as regras de arquitetura.
 
 ## Licença
 
-© 2026 Theodoro Mimura. Software proprietário, com todos os direitos reservados. O código está disponível publicamente para consulta. Consulte os [termos de uso](LICENSE).
+© 2026 Theodoro Mimura. Software proprietário, com todos os direitos reservados. O código está público apenas para consulta: usar, copiar, modificar ou distribuir exige autorização por escrito. Veja os [termos completos](LICENSE).
+
+## Contato
+
+Theodoro Mimura · [@theomeme](https://github.com/theomeme)
+
+Repositórios: [aplicativo](https://github.com/theomeme/pilar-app) e [landing page](https://github.com/theomeme/pilar-landpage)
+
+## Agradecimentos
+
+- [Best-README-Template](https://github.com/othneildrew/Best-README-Template), base da estrutura deste README
+- [Lucide](https://lucide.dev), ícones do app
+- [Open Sans](https://github.com/googlefonts/opensans), fonte do app, sob a [SIL Open Font License](src/assets/fonts/open-sans-LICENSE.txt)
+- [Shields.io](https://shields.io), selos desta página
+
+<p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
+
+<!-- Links e selos -->
+[ci-selo]: https://github.com/theomeme/pilar-app/actions/workflows/ci.yml/badge.svg?branch=main
+[ci-url]: https://github.com/theomeme/pilar-app/actions/workflows/ci.yml
+[licenca-selo]: https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-1b3962
+[licenca-url]: LICENSE
+[status-selo]: https://img.shields.io/badge/status-MVP_em_desenvolvimento-865711
+[status-url]: #próximos-passos
+[next-selo]: https://img.shields.io/badge/Next.js_15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white
+[next-url]: https://nextjs.org
+[react-selo]: https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
+[react-url]: https://react.dev
+[typescript-selo]: https://img.shields.io/badge/TypeScript_5-3178C6?style=for-the-badge&logo=typescript&logoColor=white
+[typescript-url]: https://www.typescriptlang.org
+[tailwind-selo]: https://img.shields.io/badge/Tailwind_CSS_4-0F172A?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8
+[tailwind-url]: https://tailwindcss.com
+[supabase-selo]: https://img.shields.io/badge/Supabase-1F1F1F?style=for-the-badge&logo=supabase&logoColor=3FCF8E
+[supabase-url]: https://supabase.com
+[vercel-selo]: https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white
+[vercel-url]: https://vercel.com
