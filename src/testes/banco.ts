@@ -2,6 +2,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+const pasta = resolve(__dirname, "../../supabase/migrations");
+export const MIGRATIONS = readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).sort();
+
 /**
  * Postgres em memória com as migrations do projeto, para testar o que o SQL faz
  * e não só o que ele diz. Use com `// @vitest-environment node` no topo do teste.
@@ -9,7 +12,7 @@ import { resolve } from "node:path";
  * `permissaoAutomatica: false` imita os projetos do Supabase desde 30/10/2026: tabela e
  * view só abrem para o app com o `grant` da migration. O padrão imita os bancos anteriores.
  */
-export async function subirBanco({ permissaoAutomatica = true } = {}) {
+export async function subirBanco({ permissaoAutomatica = true, migrations = MIGRATIONS } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon nologin;
@@ -27,12 +30,13 @@ export async function subirBanco({ permissaoAutomatica = true } = {}) {
     await db.exec(`alter default privileges in schema public
       revoke select, insert, update, delete on tables from anon, authenticated`);
   }
-  const pasta = resolve(__dirname, "../../supabase/migrations");
-  for (const arquivo of readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(resolve(pasta, arquivo), "utf8"));
-  }
+  const aplicar = async (migration: string) => {
+    await db.exec(readFileSync(resolve(pasta, migration), "utf8"));
+  };
+  for (const migration of migrations) await aplicar(migration);
 
   return {
+    aplicar,
     /** Consulta sem RLS, para conferir o resultado por fora. */
     async conferir<Linha>(sql: string, params: unknown[] = []) {
       return (await db.query<Linha>(sql, params)).rows;

@@ -17,8 +17,8 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 
-const ml = { id: "a-ml", canal: "mercado_livre", status: "ativo", url: null, id_externo: "MLB1" };
-const enjoei = { id: "a-enjoei", canal: "enjoei", status: "ativo", url: "https://www.enjoei.com.br/p/a", id_externo: null };
+const ml = { id: "a-ml", canal: "mercado_livre", status: "ativo", url: null, id_externo: "MLB1", foto_url: null };
+const enjoei = { id: "a-enjoei", canal: "enjoei", status: "ativo", url: "https://www.enjoei.com.br/p/a", id_externo: null, foto_url: null };
 const importada: PecaDaJuncao = { id: "importada", titulo: "Jaqueta Jeans Vintage", sku: null, quantidade: 10, custo_centavos: 0, anuncios: [ml] };
 const manual: PecaDaJuncao = { id: "manual", titulo: "Jaqueta jeans", sku: "JAQ-1", quantidade: 1, custo_centavos: 3590, anuncios: [enjoei] };
 
@@ -28,7 +28,15 @@ function comPecas(pecas: PecaDaJuncao[], vendas: { id: string }[] = [], erros: R
   createClient.mockResolvedValue({
     from: (tabela: string) => tabela === "pedidos"
       ? { select: () => ({ in: () => ({ limit: async () => responder("pedidos", vendas) }) }) }
-      : { select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () => responder(id, pecas.find((peca) => peca.id === id) ?? null) }) }) },
+      : {
+        select: () => ({
+          eq: (_: string, id: string) => ({ maybeSingle: async () => responder(id, pecas.find((peca) => peca.id === id) ?? null) }),
+          order: () => ({ range: async () => ({ data: pecas, count: pecas.length, error: null }) }),
+          in: (_: string, ids: string[]) => ({
+            overrideTypes: async () => ({ data: pecas.filter(({ id }) => ids.includes(id)), error: null }),
+          }),
+        }),
+      },
   });
 }
 
@@ -46,7 +54,7 @@ describe("Juntar peças", () => {
   });
 
   it("sugere só as peças de título parecido, sem a própria peça", async () => {
-    listarPecas.mockResolvedValue({ data: [importada, { ...manual, id: "saia", titulo: "Saia jeans" }, manual], count: 3, error: null });
+    comPecas([importada, { ...manual, id: "saia", titulo: "Saia jeans" }, manual]);
     await abrir();
 
     const itens = within(screen.getByRole("list")).getAllByRole("link");

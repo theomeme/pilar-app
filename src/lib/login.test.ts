@@ -42,6 +42,16 @@ describe("login", () => {
     ).toBe("limite");
   });
 
+  it("pede para esperar quando o limite de pedidos por IP estoura", () => {
+    expect(
+      classificarErroEnvio({
+        code: "over_request_rate_limit",
+        status: 429,
+        message: "Request rate limit reached",
+      }),
+    ).toBe("limite");
+  });
+
   it("classifica outra falha de envio sem usar o texto técnico", () => {
     expect(
       classificarErroEnvio({

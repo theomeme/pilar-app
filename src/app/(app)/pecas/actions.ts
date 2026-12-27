@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { paraCentavos } from "@/lib/dinheiro";
-import { lerLinkEnjoei } from "@/lib/enjoei";
+import { lerAnuncioEnjoei } from "@/lib/enjoei";
 
 export type Estado = { erro?: string; ok?: string } | undefined;
 
+/** Lê o formulário no formato que a função SQL `salvar_peca` recebe. */
 function lerPeca(formData: FormData) {
   const titulo = String(formData.get("titulo") ?? "").trim();
   const sku = String(formData.get("sku") ?? "").trim() || null;
@@ -18,51 +19,24 @@ function lerPeca(formData: FormData) {
   if (!Number.isInteger(quantidade) || quantidade < 0)
     return { erro: "A quantidade precisa ser um número inteiro, 0 ou mais." } as const;
   if (custo === null) return { erro: "Custo inválido. Use por exemplo 35,90." } as const;
+  const enjoei = lerAnuncioEnjoei(formData);
+  if ("erro" in enjoei) return enjoei;
 
-  return { dados: { titulo, sku, quantidade, custo_centavos: custo } } as const;
-}
-
-/**
- * Devolve o erro do banco, ou null se deu certo. Procura pela peça, e não pelo id de um anúncio,
- * porque ela pode ter mais de um do Enjoei: nada no banco impede. Nesse caso, todos mudam juntos.
- */
-async function salvarEnjoei(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  produtoId: string,
-  url: string | null,
-) {
-  if (!url) {
-    const { error } = await supabase
-      .from("anuncios")
-      .delete()
-      .eq("produto_id", produtoId)
-      .eq("canal", "enjoei")
-      .eq("user_id", userId);
-    return error;
-  }
-
-  const { data: atualizados, error } = await supabase
-    .from("anuncios")
-    .update({ url, atualizado_em: new Date().toISOString() })
-    .eq("produto_id", produtoId)
-    .eq("canal", "enjoei")
-    .eq("user_id", userId)
-    .select("id");
-  if (error) return error;
-  if (atualizados.length) return null;
-
-  const { error: erroAoCriar } = await supabase
-    .from("anuncios")
-    .insert({ user_id: userId, produto_id: produtoId, canal: "enjoei", url });
-  return erroAoCriar;
+  return {
+    dados: {
+      p_titulo: titulo,
+      p_sku: sku,
+      p_quantidade: quantidade,
+      p_custo_centavos: custo,
+      p_enjoei_url: enjoei.url,
+      p_enjoei_preco_centavos: enjoei.precoCentavos,
+    },
+  } as const;
 }
 
 export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> {
   const lido = lerPeca(formData);
   if ("erro" in lido) return { erro: lido.erro };
-  const enjoei = lerLinkEnjoei(formData);
-  if (enjoei && typeof enjoei === "object") return enjoei;
 
   const supabase = await createClient();
   const {
@@ -70,15 +44,8 @@ export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> 
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data, error } = await supabase
-    .from("produtos")
-    .insert({ ...lido.dados, user_id: user.id })
-    .select("id")
-    .single();
-  if (error || !data) return { erro: "Não foi possível salvar a peça." };
-
-  if (enjoei && (await salvarEnjoei(supabase, user.id, data.id, enjoei)))
-    return { erro: "A peça foi salva, mas o link do Enjoei não." };
+  const { error } = await supabase.rpc("salvar_peca", { p_id: null, p_versao: null, ...lido.dados });
+  if (error) return { erro: "Não foi possível salvar a peça." };
 
   revalidatePath("/pecas");
   revalidatePath("/painel");
@@ -90,8 +57,6 @@ export async function criarPeca(_: Estado, formData: FormData): Promise<Estado> 
 export async function atualizarPeca(id: string, versao: string, _: Estado, formData: FormData): Promise<Estado> {
   const lido = lerPeca(formData);
   if ("erro" in lido) return { erro: lido.erro };
-  const enjoei = lerLinkEnjoei(formData);
-  if (enjoei && typeof enjoei === "object") return enjoei;
 
   const supabase = await createClient();
   const {
@@ -99,25 +64,17 @@ export async function atualizarPeca(id: string, versao: string, _: Estado, formD
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: salvas, error } = await supabase
-    .from("produtos")
-    .update({ ...lido.dados, atualizado_em: new Date().toISOString() })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .eq("atualizado_em", versao)
-    .select("id");
-  if (error) return { erro: "Não foi possível salvar as alterações." };
-  if (!salvas.length) {
+  const { error } = await supabase.rpc("salvar_peca", { p_id: id, p_versao: versao, ...lido.dados });
+  if (error?.message.includes("peca_mudou")) {
     revalidatePath(`/pecas/${id}`);
     return { erro: "Esta peça mudou depois que você abriu a página. Veja os dados atuais e refaça sua alteração." };
   }
+  if (error) return { erro: "Não foi possível salvar as alterações." };
 
-  const erroEnjoei = await salvarEnjoei(supabase, user.id, id, enjoei);
   revalidatePath("/pecas");
   revalidatePath("/painel");
   revalidatePath("/canais");
   revalidatePath(`/pecas/${id}`);
-  if (erroEnjoei) return { erro: "As alterações foram salvas, mas o link do Enjoei não." };
   return { ok: "Alterações salvas." };
 }
 

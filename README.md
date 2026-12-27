@@ -55,7 +55,12 @@ Controle de estoque para quem vende peças únicas em mais de um canal.<br>
       </ul>
     </li>
     <li><a href="#próximos-passos">Próximos passos</a></li>
-    <li><a href="#como-contribuir">Como contribuir</a></li>
+    <li>
+      <a href="#como-contribuir">Como contribuir</a>
+      <ul>
+        <li><a href="#como-aplicar-uma-migration">Como aplicar uma migration</a></li>
+      </ul>
+    </li>
     <li><a href="#licença">Licença</a></li>
     <li><a href="#contato">Contato</a></li>
     <li><a href="#agradecimentos">Agradecimentos</a></li>
@@ -80,12 +85,12 @@ No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada a
 | --- | --- |
 | Acesso | Entra sem senha, por link ou código enviado ao e-mail |
 | Catálogo | Cadastra, edita, exclui, busca e filtra peças com título, SKU, quantidade e custo unitário |
-| Mercado Livre | Conecta a conta e importa os anúncios ativos e pausados |
-| Enjoei | Vincula o link do anúncio à peça e registra a venda à mão |
+| Mercado Livre | Conecta a conta e importa os anúncios ativos e pausados, com a foto |
+| Enjoei | Vincula o link e o preço do anúncio à peça e registra a venda à mão |
 | Painel | Vê quantas peças tem e quanto vale o estoque a preço de venda |
 | Avisos | Recebe no sino os anúncios que precisa pausar quando a peça sai do estoque |
 | Peças repetidas | Junta a peça importada com a que já tinha cadastrado, para ficar um estoque só |
-| Tema | Escolhe entre claro, escuro ou o do sistema |
+| Conta | Dá o nome da loja e escolhe o tema claro, escuro ou o do sistema |
 
 **A pausa nos canais ainda é manual.** O Pilar avisa, e o vendedor pausa o anúncio. A pausa automática está nos [próximos passos](#próximos-passos).
 
@@ -142,7 +147,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    npm ci
    ```
 
-2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0011`.
+2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0015`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
 
    <details>
    <summary>O que cada migration faz</summary>
@@ -160,14 +165,18 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    | [`0009`](supabase/migrations/0009_valor_estoque_bigint.sql) | Calcula o valor do estoque em `bigint`, para preço e quantidade altos não derrubarem o total |
    | [`0010`](supabase/migrations/0010_permissoes_tabelas.sql) | Libera as tabelas e a view para o vendedor logado, o que o Supabase não faz mais sozinho |
    | [`0011`](supabase/migrations/0011_valor_estoque_so_ativos.sql) | Tira as peças pausadas do valor do estoque e conta quantas ficaram de fora |
+   | [`0012`](supabase/migrations/0012_sem_duplicatas.sql) | Impede uma segunda conta do Mercado Livre por vendedor e um segundo anúncio do Enjoei por peça |
+   | [`0013`](supabase/migrations/0013_salvar_peca.sql) | Cria a função que salva a peça, o link e o preço do Enjoei juntos |
+   | [`0014`](supabase/migrations/0014_sem_preco_so_em_estoque.sql) | Conta em **Sem preço** só as peças em estoque |
+   | [`0015`](supabase/migrations/0015_foto_do_anuncio.sql) | Guarda o endereço da foto de cada anúncio importado |
 
-   Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0011` em seguida.
+   Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0014` em seguida.
 
    </details>
 
 3. Em **Authentication → URL Configuration → Redirect URLs**, adicione `http://localhost:3000/auth/callback`.
 
-4. Em **Authentication → Emails**, cole [`acesso.html`](supabase/templates/acesso.html) nos modelos **Magic link** e **Confirm signup**. Sem isso, o e-mail traz o link, mas não o código.
+4. Em **Authentication → Emails**, ative um SMTP próprio em **SMTP Settings** e cole [`acesso.html`](supabase/templates/acesso.html) nos modelos **Magic link or OTP** e **Confirm sign up**. Sem o SMTP, o plano Free não deixa editar os modelos, e o Supabase só envia para os e-mails da equipe do projeto, no máximo 2 por hora, com o link e sem o código. Para desenvolver, isso basta.
 
 5. Copie o arquivo de exemplo e preencha as [variáveis](#variáveis-de-ambiente) que começam com `NEXT_PUBLIC_`.
 
@@ -276,6 +285,31 @@ Para quem trabalha no projeto:
 4. Abra o PR em português, descrevendo o que muda para o vendedor.
 
 Cada PR passa pelo [CI](.github/workflows/ci.yml), que repete essas verificações, e pelo [PR Guard](.github/workflows/pr-guard.yml), que revisa as regras de arquitetura.
+
+### Como aplicar uma migration
+
+O merge na `main` publica o app, e os Previews usam o banco do staging. Se a migration ficar para depois, o app novo chama algo que o banco ainda não tem. Por isso ela entra nos dois bancos **antes do merge**:
+
+1. Crie o arquivo com o próximo número em `supabase/migrations/` e a linha dele em [`supabase/conferir.sql`](supabase/conferir.sql). Os testes falham sem essa linha. A versão do app que está no ar precisa continuar funcionando com o banco já alterado.
+2. Aplique no staging. O `--dry-run` mostra o que vai entrar, sem mudar nada.
+
+   ```sh
+   npx supabase link --project-ref <projeto do staging>
+   npx supabase db push --dry-run --remote
+   npx supabase db push --remote
+   ```
+
+3. Execute o `conferir.sql` no **SQL Editor** do staging. Todas as linhas precisam dizer `sim`.
+4. Teste a mudança no Preview do PR.
+5. Repita os passos 2 e 3 com o projeto de produção e faça o merge.
+
+O `db push` pula o que já está no histórico do banco. Se uma migration foi colada à mão no SQL Editor, registre o número dela antes, sem rodar o arquivo de novo:
+
+```sh
+npx supabase migration repair 0012 --status applied --remote
+```
+
+Pelo conector MCP do Supabase, rode o arquivo com `execute_sql` e registre o número com esse mesmo comando. Não use o `apply_migration`: ele registra data e hora no lugar do número, e o `db push` seguinte para com erro.
 
 ## Licença
 

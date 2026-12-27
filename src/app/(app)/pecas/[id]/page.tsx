@@ -8,6 +8,7 @@ import { SeloEstoque } from "@/components/lista-pecas";
 import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
 import { centavosParaCampo } from "@/lib/dinheiro";
+import { fotoDaPeca } from "@/lib/pecas";
 import { createClient } from "@/lib/supabase/server";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
@@ -25,7 +26,7 @@ export default async function PecaPage({
   const supabase = await createClient();
   const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
-    .select("id, titulo, sku, quantidade, custo_centavos, atualizado_em, anuncios(id, canal, url, status, id_externo, preco_centavos)")
+    .select("id, titulo, sku, quantidade, custo_centavos, atualizado_em, anuncios(id, canal, url, status, id_externo, preco_centavos, foto_url)")
     .eq("id", id)
     .maybeSingle();
   // 22P02: o id da URL não é um uuid, então a peça não existe.
@@ -67,6 +68,7 @@ export default async function PecaPage({
       <div className="grid items-start gap-6 md:grid-cols-[2.06fr_1fr]">
         <PecaForm
           action={atualizarPeca.bind(null, peca.id, peca.atualizado_em)}
+          versao={peca.atualizado_em}
           rotulo="Salvar alterações"
           valores={{
             titulo: peca.titulo,
@@ -74,10 +76,23 @@ export default async function PecaPage({
             quantidade: peca.quantidade,
             custo: `R$ ${centavosParaCampo(peca.custo_centavos)}`,
             enjoei: enjoei?.url,
+            precoEnjoei: enjoei?.preco_centavos ? `R$ ${centavosParaCampo(enjoei.preco_centavos)}` : undefined,
           }}
         />
         <aside className="grid min-w-0 gap-6">
           <AnunciosVinculados anuncios={peca.anuncios} />
+          {enjoei && (
+            <VendaEnjoei
+              action={venderNoEnjoei.bind(null, peca.id)}
+              titulo={peca.titulo}
+              sku={peca.sku}
+              quantidade={peca.quantidade}
+              preco={enjoei.preco_centavos ?? null}
+              foto={fotoDaPeca(peca.anuncios)}
+              venda={ultimaVenda?.data}
+              erroVenda={Boolean(ultimaVenda?.error)}
+            />
+          )}
           {importada && (
             <section className={cartao} aria-labelledby="juntar-titulo">
               <h2 id="juntar-titulo" className={subtitulo}>Peça repetida?</h2>
@@ -89,17 +104,6 @@ export default async function PecaPage({
                 É a mesma peça que…
               </Link>
             </section>
-          )}
-          {enjoei && (
-            <VendaEnjoei
-              action={venderNoEnjoei.bind(null, peca.id)}
-              titulo={peca.titulo}
-              sku={peca.sku}
-              quantidade={peca.quantidade}
-              preco={enjoei.preco_centavos ?? null}
-              venda={ultimaVenda?.data}
-              erroVenda={Boolean(ultimaVenda?.error)}
-            />
           )}
         </aside>
       </div>

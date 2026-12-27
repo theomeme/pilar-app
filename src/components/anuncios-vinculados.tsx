@@ -1,4 +1,4 @@
-import { nomeCanal, nomeStatusAnuncio } from "@/lib/anuncio";
+import { nomeCanal, nomeStatusAnuncio, porCanal } from "@/lib/anuncio";
 import { cartao, linkAcao, selo, subtitulo, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
 
@@ -11,7 +11,7 @@ export type AnuncioVinculado = {
 };
 
 export function AnunciosVinculados({ anuncios }: { anuncios: AnuncioVinculado[] | null | undefined }) {
-  const lista = anuncios ?? [];
+  const lista = [...(anuncios ?? [])].sort(porCanal);
 
   return (
     <section className={cartao} aria-labelledby="anuncios-vinculados-titulo">

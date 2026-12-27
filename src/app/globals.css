@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* As classes estão só em src/. Sem este limite, o Tailwind lê também a documentação e as
+   cópias em .claude/worktrees, e o cache do Next deixa de notar mudanças de estilo. */
+@import "tailwindcss" source("..");
 
 @custom-variant dark {
   &:where([data-tema="escuro"], [data-tema="escuro"] *) { @slot; }
@@ -12,6 +14,7 @@
   color-scheme: light;
   --fundo: #f5f8fa;
   --nevoa: #eaf0f5;
+  --selecao: #dfeaf2;
   --superficie: #fff;
   --tinta: #161613;
   --suave: #535350;
@@ -32,6 +35,7 @@
     color-scheme: dark;
     --fundo: #101923;
     --nevoa: #223143;
+    --selecao: #2c4058;
     --superficie: #182432;
     --tinta: #f2f6fa;
     --suave: #b9c4d0;
@@ -52,6 +56,7 @@
 @theme inline {
   --color-fundo: var(--fundo);
   --color-nevoa: var(--nevoa);
+  --color-selecao: var(--selecao);
   --color-superficie: var(--superficie);
   --color-tinta: var(--tinta);
   --color-suave: var(--suave);
@@ -133,6 +138,11 @@
     padding-inline: 14px;
     font-size: 14px;
     outline: none;
+
+    /* Com menos de 16px, o Safari do iPhone amplia a página ao tocar no campo. */
+    @media (pointer: coarse) {
+      font-size: 16px;
+    }
   }
 
   .campo-contornado input[type="number"] {

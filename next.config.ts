@@ -34,7 +34,8 @@ function montarCsp() {
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // As fotos das peças vêm do Mercado Livre.
+    "img-src 'self' data: blob: https://*.mlstatic.com",
     "font-src 'self'",
     `connect-src ${connectSrc}`,
     "frame-ancestors 'none'",
