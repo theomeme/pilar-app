@@ -52,7 +52,7 @@ export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
       </select>
       <details className="relative">
         <summary className={`${botaoSecundario} size-12 px-0 md:h-11 md:w-auto md:px-4`} aria-label="Filtros">
-          <SlidersHorizontal className="size-5" aria-hidden="true" />
+          <SlidersHorizontal className="size-5 shrink-0" aria-hidden="true" />
           <span className="hidden md:inline">Filtros</span>
         </summary>
         <div className="absolute top-full right-0 z-10 mt-2 grid w-[min(290px,calc(100vw-32px))] gap-3 rounded-xl border border-borda bg-superficie p-4 shadow-lg">
@@ -99,7 +99,7 @@ export function OrdenarPecas({ filtros }: { filtros: FiltrosPecas }) {
       aria-label="Ordenar peças"
       value={filtros.ordem}
       onChange={(evento) => router.push(urlPecas({ ...filtros, ordem: evento.target.value === "titulo" ? "titulo" : "recentes", pagina: 1 }))}
-      className="max-w-[52%] py-2 text-sm font-bold text-destaque"
+      className="max-w-[52%] py-2 text-sm font-bold text-destaque pointer-coarse:text-base"
     >
       <option value="recentes">Mais recentes</option>
       <option value="titulo">Título de A a Z</option>

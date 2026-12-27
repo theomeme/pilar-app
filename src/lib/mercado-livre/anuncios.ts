@@ -14,6 +14,7 @@ export type AnuncioMl = {
   quantidade: number;
   status: StatusAnuncio;
   url: string | null;
+  fotoUrl: string | null;
 };
 
 type ItemBruto = {
@@ -23,6 +24,8 @@ type ItemBruto = {
   available_quantity?: unknown;
   status?: unknown;
   permalink?: unknown;
+  thumbnail?: unknown;
+  secure_thumbnail?: unknown;
 };
 
 /** Preço do Mercado Livre chega em reais. Não use paraCentavos(): o ponto não é milhar. */
@@ -42,6 +45,20 @@ function quantidadeMl(valor: unknown): number {
   return Math.trunc(valor);
 }
 
+/** Miniatura do anúncio, só dos servidores de imagem do Mercado Livre, que a CSP libera. */
+function fotoMl(item: ItemBruto): string | null {
+  const endereco = item.secure_thumbnail || item.thumbnail;
+  if (typeof endereco !== "string") return null;
+  try {
+    const url = new URL(endereco);
+    if (!url.hostname.endsWith(".mlstatic.com")) return null;
+    url.protocol = "https:";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
   if (typeof item.id !== "string" || !item.id) return null;
   const titulo = typeof item.title === "string" ? item.title.trim() : "";
@@ -53,6 +70,7 @@ export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
     quantidade: quantidadeMl(item.available_quantity),
     status: statusMl(item.status),
     url: typeof item.permalink === "string" && item.permalink ? item.permalink : null,
+    fotoUrl: fotoMl(item),
   };
 }
 
@@ -87,7 +105,10 @@ function idsDe(corpo: unknown): { ids: string[]; total: number; scrollId: string
   return { ids, total, scrollId };
 }
 
-async function listarIdsPorOffset(idExterno: string, accessToken: string): Promise<string[]> {
+/** `total` é quantos anúncios o Mercado Livre diz que a conta tem, para comparar com os ids que vieram. */
+type Busca = { ids: string[]; total: number };
+
+async function listarIdsPorOffset(idExterno: string, accessToken: string): Promise<Busca> {
   const ids: string[] = [];
   let offset = 0;
   let total = Infinity;
@@ -104,11 +125,12 @@ async function listarIdsPorOffset(idExterno: string, accessToken: string): Promi
     offset += pagina.ids.length;
   }
 
-  return ids;
+  return { ids, total };
 }
 
-async function listarIdsPorScan(idExterno: string, accessToken: string): Promise<string[]> {
+async function listarIdsPorScan(idExterno: string, accessToken: string): Promise<Busca> {
   const ids: string[] = [];
+  let total = 0;
   let scrollId: string | null = null;
   let primeira = true;
 
@@ -118,16 +140,17 @@ async function listarIdsPorScan(idExterno: string, accessToken: string): Promise
     if (scrollId) url.searchParams.set("scroll_id", scrollId);
     const pagina = idsDe(await getMl(url.toString(), accessToken));
     ids.push(...pagina.ids);
+    total = Math.max(total, pagina.total);
     scrollId = pagina.scrollId;
     primeira = false;
     if (!scrollId) break;
   }
 
-  return ids;
+  return { ids, total };
 }
 
-export async function listarIdsAnuncios(idExterno: string, accessToken: string): Promise<string[]> {
-  if (modoSimulado()) return ANUNCIOS_SIMULADOS.map((anuncio) => anuncio.id);
+export async function listarIdsAnuncios(idExterno: string, accessToken: string): Promise<Busca> {
+  if (modoSimulado()) return { ids: ANUNCIOS_SIMULADOS.map(({ id }) => id), total: ANUNCIOS_SIMULADOS.length };
   return listarIdsPorOffset(idExterno, accessToken);
 }
 
@@ -163,7 +186,7 @@ export async function buscarDetalhesAnuncios(
     url.searchParams.set("ids", lote.join(","));
     url.searchParams.set(
       "attributes",
-      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink",
+      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink,body.thumbnail,body.secure_thumbnail",
     );
     anuncios.push(...itensDoLote(await getMl(url.toString(), accessToken)));
   }
@@ -173,8 +196,9 @@ export async function buscarDetalhesAnuncios(
 export async function buscarAnunciosDoVendedor(
   idExterno: string,
   accessToken: string,
-): Promise<{ encontrados: number; anuncios: AnuncioMl[] }> {
+): Promise<{ total: number; encontrados: number; anuncios: AnuncioMl[] }> {
+  const busca = await listarIdsAnuncios(idExterno, accessToken);
   // Se a loja muda durante a busca, um id pode repetir em outra página.
-  const ids = [...new Set(await listarIdsAnuncios(idExterno, accessToken))];
-  return { encontrados: ids.length, anuncios: await buscarDetalhesAnuncios(ids, accessToken) };
+  const ids = [...new Set(busca.ids)];
+  return { total: busca.total, encontrados: ids.length, anuncios: await buscarDetalhesAnuncios(ids, accessToken) };
 }

@@ -12,10 +12,11 @@ const jaqueta: PausaPendente = {
 const bolsa: PausaPendente = { anuncioId: "a2", titulo: "Bolsa", canal: "enjoei", url: null };
 
 const semAcao = async () => undefined;
+const pendentes = (...lista: PausaPendente[]) => ({ lista, total: lista.length });
 
 describe("Notificacoes", () => {
   it("sem pendência mostra o texto padrão e nenhum contador", () => {
-    render(<Notificacoes pausas={[]} confirmarPausa={semAcao} />);
+    render(<Notificacoes pausas={pendentes()} confirmarPausa={semAcao} />);
 
     expect(screen.getByLabelText("Notificações")).toHaveTextContent("");
     expect(screen.getByText("Nenhuma notificação nova.")).toBeInTheDocument();
@@ -29,7 +30,7 @@ describe("Notificacoes", () => {
   });
 
   it("mostra a peça, o canal e o link do anúncio, com o total no nome do sino", () => {
-    render(<Notificacoes pausas={[jaqueta]} confirmarPausa={semAcao} />);
+    render(<Notificacoes pausas={pendentes(jaqueta)} confirmarPausa={semAcao} />);
 
     expect(screen.getByLabelText("Notificações: 1 anúncio para pausar")).toHaveTextContent("1");
     expect(screen.getByText("Jaqueta jeans")).toBeInTheDocument();
@@ -39,7 +40,7 @@ describe("Notificacoes", () => {
   });
 
   it("não mostra link quando o anúncio não tem endereço", () => {
-    render(<Notificacoes pausas={[bolsa]} confirmarPausa={semAcao} />);
+    render(<Notificacoes pausas={pendentes(bolsa)} confirmarPausa={semAcao} />);
 
     expect(screen.queryByText("Abrir anúncio")).not.toBeInTheDocument();
     expect(screen.getByText("Já pausei")).toBeInTheDocument();
@@ -47,7 +48,7 @@ describe("Notificacoes", () => {
 
   it("Já pausei confirma só o anúncio escolhido e mostra o erro nele", async () => {
     const confirmarPausa = vi.fn(async () => ({ erro: "Não foi possível confirmar a pausa. Tente de novo." }));
-    render(<Notificacoes pausas={[jaqueta, bolsa]} confirmarPausa={confirmarPausa} />);
+    render(<Notificacoes pausas={pendentes(jaqueta, bolsa)} confirmarPausa={confirmarPausa} />);
     expect(screen.getByLabelText("Notificações: 2 anúncios para pausar")).toBeInTheDocument();
 
     const item = screen.getByText("Bolsa").closest("li")!;
@@ -55,5 +56,15 @@ describe("Notificacoes", () => {
 
     expect(await within(item).findByText(/Não foi possível confirmar/)).toBeInTheDocument();
     expect(confirmarPausa).toHaveBeenCalledExactlyOnceWith("a2");
+  });
+
+  it("com mais avisos do que cabem na lista, conta todos e diz quantos estão à mostra", () => {
+    const { rerender } = render(<Notificacoes pausas={{ lista: [jaqueta, bolsa], total: 45 }} confirmarPausa={semAcao} />);
+
+    expect(screen.getByLabelText("Notificações: 45 anúncios para pausar")).toHaveTextContent("45");
+    expect(screen.getByText(/^Mostrando 2 de 45\./)).toBeInTheDocument();
+
+    rerender(<Notificacoes pausas={pendentes(jaqueta, bolsa)} confirmarPausa={semAcao} />);
+    expect(screen.queryByText(/^Mostrando/)).not.toBeInTheDocument();
   });
 });

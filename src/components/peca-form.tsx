@@ -2,8 +2,9 @@
 
 import { Check, Link2, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useId, useRef } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
 import type { Estado } from "@/app/(app)/pecas/actions";
+import { enviarSemLimpar } from "@/lib/enviar-formulario";
 import { botao, botaoTexto, cartao, selo, subtitulo, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
 
@@ -13,23 +14,35 @@ type Valores = {
   quantidade?: number;
   custo?: string;
   enjoei?: string | null;
+  precoEnjoei?: string;
 };
 
 export function PecaForm({
   action,
   valores = {},
+  versao,
   rotulo,
   nova = false,
 }: {
   action: (estado: Estado, formData: FormData) => Promise<Estado>;
   valores?: Valores;
+  /** O `atualizado_em` da peça. Quando ele muda, os campos voltam a mostrar o que está no banco. */
+  versao?: string;
   rotulo: string;
   nova?: boolean;
 }) {
   const [estado, enviar, enviando] = useActionState(action, undefined);
+  const formulario = useRef<HTMLFormElement>(null);
+  const versaoNaTela = useRef(versao);
   const quantidadeRef = useRef<HTMLInputElement>(null);
   const quantidadeId = useId();
   const Icone = nova ? Plus : Check;
+
+  useEffect(() => {
+    if (versaoNaTela.current === versao) return;
+    versaoNaTela.current = versao;
+    formulario.current?.reset();
+  }, [versao]);
 
   function ajustarQuantidade(delta: number) {
     const campo = quantidadeRef.current;
@@ -39,7 +52,12 @@ export function PecaForm({
   }
 
   return (
-    <form action={enviar} className={`${cartao} flex min-w-0 flex-col md:p-8`}>
+    <form
+      ref={formulario}
+      action={enviar}
+      onSubmit={enviarSemLimpar(enviar)}
+      className={`${cartao} flex min-w-0 flex-col md:p-8`}
+    >
       <h2 className={subtitulo}>Dados da peça</h2>
       <p className={`mt-1.5 ${textoSuave}`}>Vincule os anúncios da mesma peça a este cadastro.</p>
 
@@ -87,14 +105,20 @@ export function PecaForm({
           <h2 className={subtitulo}>Anúncio no Enjoei</h2>
           <span className={selo.manual}>Manual</span>
         </div>
-        <label className="campo-contornado mt-7">
-          <span>Link do anúncio (opcional)</span>
-          <span className="flex items-center">
-            <Link2 size={18} className="ml-3 shrink-0 text-suave" aria-hidden="true" />
-            <input name="enjoei" type="url" placeholder="https://www.enjoei.com.br/p/..." defaultValue={valores.enjoei ?? ""} />
-          </span>
-        </label>
-        <p className={`mt-4 ${textoSuave}`}>Cole o link do anúncio. Registre cada venda do Enjoei no Pilar.</p>
+        <div className="mt-7 grid min-w-0 gap-x-4 gap-y-5 sm:grid-cols-[1.94fr_1fr]">
+          <label className="campo-contornado">
+            <span>Link do anúncio (opcional)</span>
+            <span className="flex items-center">
+              <Link2 size={18} className="ml-3 shrink-0 text-suave" aria-hidden="true" />
+              <input name="enjoei" type="url" placeholder="https://www.enjoei.com.br/p/..." defaultValue={valores.enjoei ?? ""} />
+            </span>
+          </label>
+          <label className="campo-contornado">
+            <span>Preço no Enjoei (opcional)</span>
+            <input name="preco_enjoei" inputMode="decimal" placeholder="R$ 0,00" defaultValue={valores.precoEnjoei} />
+          </label>
+        </div>
+        <p className={`mt-4 ${textoSuave}`}>Copie o link e o preço do anúncio. Registre cada venda do Enjoei no Pilar.</p>
       </div>
 
       <div className="mt-10 flex flex-wrap items-center justify-end gap-3 border-t border-borda pt-6">

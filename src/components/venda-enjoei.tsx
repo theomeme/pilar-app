@@ -4,6 +4,7 @@ import { Check, Info, Tag } from "lucide-react";
 import { useActionState, useState } from "react";
 import type { Estado } from "@/app/(app)/pecas/actions";
 import { centavosParaCampo, reais } from "@/lib/dinheiro";
+import { enviarSemLimpar } from "@/lib/enviar-formulario";
 import { unidades } from "@/lib/pecas";
 import { AvisoFlutuante } from "./aviso-flutuante";
 import { Dialogo } from "./dialogo";
@@ -20,6 +21,7 @@ export function VendaEnjoei({
   sku,
   quantidade,
   preco,
+  foto,
   venda,
   erroVenda = false,
 }: {
@@ -28,6 +30,7 @@ export function VendaEnjoei({
   sku: string | null;
   quantidade: number;
   preco: number | null;
+  foto: string | null;
   venda?: Venda | null;
   erroVenda?: boolean;
 }) {
@@ -83,9 +86,9 @@ export function VendaEnjoei({
 
       {aberto && (
         <Dialogo titulo="Registrar venda" icone={<Tag size={22} />} ocupado={enviando} fechar={() => setAberto(false)}>
-          <form action={enviar} className="mt-5">
+          <form action={enviar} onSubmit={enviarSemLimpar(enviar)} className="mt-5">
             <div className="flex items-center gap-3 border-b border-borda pb-5">
-              <MiniaturaPeca />
+              <MiniaturaPeca foto={foto} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold">{titulo}</p>
                 <p className="mt-0.5 text-xs text-suave">{[sku, "Enjoei"].filter(Boolean).join(" · ")}</p>
@@ -99,7 +102,7 @@ export function VendaEnjoei({
                 name="preco"
                 inputMode="decimal"
                 placeholder="R$ 0,00"
-                defaultValue={preco === null ? undefined : centavosParaCampo(preco)}
+                defaultValue={preco === null ? undefined : `R$ ${centavosParaCampo(preco)}`}
               />
             </label>
             {quantidade === 1 && (

@@ -1,15 +1,18 @@
 import { Box, ChevronRight, Ellipsis } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { nomeCanal } from "@/lib/anuncio";
 import { reais } from "@/lib/dinheiro";
-import { precoDaPeca, unidades, type PecaCatalogo } from "@/lib/pecas";
+import { fotoDaPeca, precoDaPeca, unidades, type PecaCatalogo } from "@/lib/pecas";
 import { selo } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
 
-export function MiniaturaPeca({ className = "" }: { className?: string }) {
+/** A foto cobre o ícone. Se ela saiu do ar no Mercado Livre, o ícone aparece. */
+export function MiniaturaPeca({ foto, className = "" }: { foto: string | null; className?: string }) {
   return (
-    <span className={`grid size-11 shrink-0 place-items-center rounded-lg bg-nevoa text-destaque md:size-12 ${className}`} aria-hidden="true">
+    <span className={`relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-nevoa text-destaque md:size-12 ${className}`} aria-hidden="true">
       <Box size={23} strokeWidth={1.5} />
+      {foto && <Image src={foto} alt="" fill unoptimized className="object-cover" />}
     </span>
   );
 }
@@ -75,7 +78,7 @@ export function ListaPecas({ pecas, recentes = false }: { pecas: PecaCatalogo[];
             <tr key={peca.id} className="hover:bg-fundo">
               <td className={`pr-2 pl-6 ${recentes ? "py-[13px]" : "py-2.5"}`}>
                 <Link href={`/pecas/${peca.id}`} className="flex items-center gap-3 hover:text-destaque">
-                  <MiniaturaPeca />
+                  <MiniaturaPeca foto={fotoDaPeca(peca.anuncios)} />
                   <span className="min-w-0">
                     <strong className="block font-bold">{peca.titulo}</strong>
                     {peca.sku && <span className="block text-xs text-suave">{peca.sku}</span>}
@@ -100,7 +103,7 @@ export function ListaPecas({ pecas, recentes = false }: { pecas: PecaCatalogo[];
             <li key={peca.id} className={recentes ? "" : "relative min-h-[87px] py-3"}>
               {recentes ? (
                 <Link href={`/pecas/${peca.id}`} className="flex min-h-[65px] items-center gap-3 py-2 hover:text-destaque">
-                  <MiniaturaPeca className="size-[46px]" />
+                  <MiniaturaPeca foto={fotoDaPeca(peca.anuncios)} className="size-[46px]" />
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate text-sm">{peca.titulo}</strong>
                     <span className="mt-0.5 block text-xs text-suave">
@@ -112,7 +115,7 @@ export function ListaPecas({ pecas, recentes = false }: { pecas: PecaCatalogo[];
               ) : (
                 <>
                   <Link href={`/pecas/${peca.id}`} className="flex items-start gap-3 pr-8 hover:text-destaque">
-                    <MiniaturaPeca className="size-[46px]" />
+                    <MiniaturaPeca foto={fotoDaPeca(peca.anuncios)} className="size-[46px]" />
                     <span className="min-w-0">
                       <strong className="block truncate text-sm">{peca.titulo}</strong>
                       {peca.sku && <span className="mt-0.5 block truncate text-xs text-suave">{peca.sku}</span>}

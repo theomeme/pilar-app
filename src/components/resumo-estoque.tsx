@@ -49,9 +49,9 @@ export function ResumoEstoque({ estoque }: { estoque: Estoque | null }) {
             >
               {valor}
             </p>
-            <p className="mt-0.5 text-xs text-[#d7e7f8] md:text-sm">Soma dos preços de venda</p>
+            <p className="mt-0.5 max-w-[85%] text-xs text-[#d7e7f8] md:text-sm">Só peças com anúncio ativo</p>
             {estoque.pausadas > 0 && (
-              <p className="mt-0.5 text-xs text-[#d7e7f8]">{textoPecasPausadas(estoque.pausadas)}</p>
+              <p className="mt-0.5 max-w-[85%] text-xs text-[#d7e7f8]">{textoPecasPausadas(estoque.pausadas)}</p>
             )}
           </>
         ) : (

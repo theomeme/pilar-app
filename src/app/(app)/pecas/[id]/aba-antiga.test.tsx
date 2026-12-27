@@ -9,33 +9,22 @@ vi.mock("next/cache", () => ({ revalidatePath: (caminho: string) => revalidatePa
 
 type Linha = Record<string, unknown>;
 
-/** O que a ficha usa do Supabase: uma peça em memória, que só muda se todos os filtros baterem. */
+/** O que a ficha usa do Supabase: uma peça em memória, que só muda se a versão ainda for a mesma. */
 function bancoComPeca(peca: Linha) {
-  function consultar(tabela: string) {
-    const filtros: [string, unknown][] = [];
-    let mudanca: Linha | undefined;
-    const executar = () => {
-      const achou = tabela === "produtos" && filtros.every(([coluna, valor]) => peca[coluna] === valor);
-      if (achou) Object.assign(peca, mudanca);
-      return { data: achou ? [{ ...peca }] : [], error: null };
-    };
-    const consulta = {
-      select: () => consulta,
-      delete: () => consulta,
-      update: (dados: Linha) => {
-        mudanca = dados;
-        return consulta;
-      },
-      eq: (coluna: string, valor: unknown) => {
-        filtros.push([coluna, valor]);
-        return consulta;
-      },
-      maybeSingle: async () => ({ data: executar().data[0] ?? null, error: null }),
-      then: (seguir: (resposta: ReturnType<typeof executar>) => unknown) => Promise.resolve(executar()).then(seguir),
-    };
-    return consulta;
-  }
-  return { auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: consultar };
+  const consulta = {
+    select: () => consulta,
+    eq: () => consulta,
+    maybeSingle: async () => ({ data: { ...peca }, error: null }),
+  };
+  return {
+    auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
+    from: () => consulta,
+    rpc: async (_funcao: string, dados: Linha) => {
+      if (dados.p_versao !== peca.atualizado_em) return { data: null, error: { message: "peca_mudou" } };
+      Object.assign(peca, { titulo: dados.p_titulo, quantidade: dados.p_quantidade });
+      return { data: peca.id, error: null };
+    },
+  };
 }
 
 describe("ficha aberta em duas abas", () => {

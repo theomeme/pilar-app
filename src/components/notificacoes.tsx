@@ -4,7 +4,7 @@ import { Bell, ExternalLink } from "lucide-react";
 import { useActionState, useId } from "react";
 import type { EstadoPausa } from "@/app/(app)/actions";
 import { nomeCanal } from "@/lib/anuncio";
-import type { PausaPendente } from "@/lib/pausas";
+import type { PausaPendente, PausasPendentes } from "@/lib/pausas";
 import { botaoSecundario, linkAcao, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
 
@@ -44,14 +44,15 @@ function ItemPausa({ pausa, confirmarPausa }: { pausa: PausaPendente; confirmarP
 }
 
 export function Notificacoes({ pausas, confirmarPausa }: {
-  pausas: PausaPendente[] | null;
+  pausas: PausasPendentes | null;
   confirmarPausa: ConfirmarPausa;
 }) {
-  const total = pausas?.length ?? 0;
+  const total = pausas?.total ?? 0;
 
   return (
     // Com pendências, no celular o painel se alinha ao cabeçalho para caber na tela.
-    <details className={total ? "md:relative" : "relative"}>
+    // O mesmo `name` do menu da conta faz um fechar quando o outro abre.
+    <details name="menu-do-topo" className={total ? "md:relative" : "relative"}>
       <summary
         className="relative grid min-h-11 min-w-10 place-items-center text-destaque"
         aria-label={total ? `Notificações: ${total} ${total === 1 ? "anúncio" : "anúncios"} para pausar` : "Notificações"}
@@ -68,10 +69,15 @@ export function Notificacoes({ pausas, confirmarPausa }: {
           <p className="font-bold">Pause {total === 1 ? "este anúncio" : "estes anúncios"}</p>
           <p className={`mt-1 ${textoSuave}`}>A peça está sem estoque, mas o anúncio continua ativo.</p>
           <ul className="mt-1 divide-y divide-borda">
-            {pausas.map((pausa) => (
+            {pausas.lista.map((pausa) => (
               <ItemPausa key={pausa.anuncioId} pausa={pausa} confirmarPausa={confirmarPausa} />
             ))}
           </ul>
+          {total > pausas.lista.length && (
+            <p className={`mt-4 border-t border-borda pt-4 ${textoSuave}`}>
+              Mostrando {pausas.lista.length} de {total}. Os próximos aparecem conforme você confirma.
+            </p>
+          )}
         </section>
       ) : (
         <p className={`${painel} right-0 w-52 p-4 text-sm`}>

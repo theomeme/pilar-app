@@ -7,6 +7,8 @@ export type ItemFalso = {
   available_quantity: number;
   status: string;
   permalink: string;
+  thumbnail: string;
+  secure_thumbnail: string;
 };
 
 export function itemFalso(numero: number, mudancas: Partial<ItemFalso> = {}): ItemFalso {
@@ -18,6 +20,8 @@ export function itemFalso(numero: number, mudancas: Partial<ItemFalso> = {}): It
     available_quantity: 1,
     status: "active",
     permalink: `https://produto.mercadolivre.com.br/${id}`,
+    thumbnail: `http://http2.mlstatic.com/D_${id}-I.jpg`,
+    secure_thumbnail: `https://http2.mlstatic.com/D_${id}-I.jpg`,
     ...mudancas,
   };
 }

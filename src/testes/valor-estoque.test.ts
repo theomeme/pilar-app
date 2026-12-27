@@ -57,6 +57,8 @@ it.each<[string, number, Anuncio[], object]>([
     { pecas: 2, valor: 0, com_preco: 0, sem_preco: 1, pausadas: 0 }],
   ["zerada não conta como pausada nem com preço", 0, [["mercado_livre", "pausado", 10000]],
     { pecas: 0, valor: 0, com_preco: 0, sem_preco: 0, pausadas: 0 }],
+  ["zerada sem preço não conta em sem preço", 0, [["enjoei", "pausado", null]],
+    { pecas: 0, valor: 0, com_preco: 0, sem_preco: 0, pausadas: 0 }],
   ["R$ 3.000 × 9.999 unidades cabe no total", 9999, [["mercado_livre", "ativo", 300000]],
     { pecas: 9999, valor: 2_999_700_000, com_preco: 1, sem_preco: 0, pausadas: 0 }],
 ])("peça %s", async (_, quantidade, anuncios, esperado) => {
@@ -74,7 +76,7 @@ it("cada vendedor vê só o próprio estoque", async () => {
 
 it("a lista de peças mostra o mesmo preço que entra no total", () => {
   const anuncio = (canal: "mercado_livre" | "enjoei", status: string, preco_centavos: number | null) =>
-    ({ canal, status, preco_centavos, atualizado_em: "2026-12-20T12:00:00Z" }) satisfies PecaCatalogo["anuncios"][number];
+    ({ canal, status, preco_centavos, foto_url: null, atualizado_em: "2026-12-20T12:00:00Z" }) satisfies PecaCatalogo["anuncios"][number];
 
   expect(precoDaPeca([anuncio("mercado_livre", "pausado", 10000), anuncio("enjoei", "ativo", 8000)])).toBe(8000);
   expect(precoDaPeca([anuncio("mercado_livre", "pausado", 10000), anuncio("enjoei", "ativo", null)])).toBe(10000);

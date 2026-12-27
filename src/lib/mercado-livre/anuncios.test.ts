@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFalsa, itemFalso } from "@/testes/mercado-livre-falso";
 import {
+  anuncioDeItem,
   buscarAnunciosDoVendedor,
   buscarDetalhesAnuncios,
   listarIdsAnuncios,
@@ -38,10 +39,10 @@ describe("anúncios do Mercado Livre", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    const { encontrados, anuncios } = await buscarAnunciosDoVendedor("1001", "token-acesso-simulado");
+    const { total, encontrados, anuncios } = await buscarAnunciosDoVendedor("1001", "token-acesso-simulado");
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(encontrados).toBe(3);
+    expect([total, encontrados]).toEqual([3, 3]);
     expect(anuncios.map((a) => a.status)).toEqual(["ativo", "pausado", "encerrado"]);
     expect(anuncios[0]).toMatchObject({
       id: "MLB1001",
@@ -64,9 +65,20 @@ describe("anúncios do Mercado Livre", () => {
         quantidade: 1,
         status: "ativo",
         url: "https://produto.mercadolivre.com.br/MLB1",
+        fotoUrl: "https://http2.mlstatic.com/D_MLB1-I.jpg",
       },
       expect.objectContaining({ id: "MLB2", status: "pausado" }),
     ]);
+  });
+
+  it.each([
+    ["a versão HTTPS", { secure_thumbnail: "https://http2.mlstatic.com/D_1-I.jpg", thumbnail: "http://http2.mlstatic.com/D_1-I.jpg" }, "https://http2.mlstatic.com/D_1-I.jpg"],
+    ["a HTTP como HTTPS, se só ela vier", { secure_thumbnail: "", thumbnail: "http://http2.mlstatic.com/D_1-I.jpg" }, "https://http2.mlstatic.com/D_1-I.jpg"],
+    ["nada de outro servidor", { secure_thumbnail: "https://mlstatic.com.exemplo.com/D_1-I.jpg" }, null],
+    ["nada quando o anúncio não tem foto", { secure_thumbnail: "", thumbnail: "" }, null],
+    ["nada quando o endereço é inválido", { thumbnail: "sem-foto" }, null],
+  ])("da foto guarda %s", (_, item, esperado) => {
+    expect(anuncioDeItem({ id: "MLB1", title: "Peça", ...item })?.fotoUrl).toBe(esperado);
   });
 
   it("usa search_type=scan quando o total passa de 1000", async () => {
@@ -82,7 +94,7 @@ describe("anúncios do Mercado Livre", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(listarIdsAnuncios("99", "token")).resolves.toEqual(["MLB1", "MLB2"]);
+    await expect(listarIdsAnuncios("99", "token")).resolves.toEqual({ ids: ["MLB1", "MLB2"], total: 1001 });
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("search_type=scan"))).toBe(true);
   });
 

@@ -9,21 +9,37 @@ export type PausaPendente = {
   url: string | null;
 };
 
+export type PausasPendentes = {
+  /** As mais recentes, até o limite do sino. */
+  lista: PausaPendente[];
+  total: number;
+};
+
+type AnuncioAtivo = { id: string; canal: string; url: string | null; produtos: { titulo: string } };
+
+// O sino carrega em toda tela. Conforme o vendedor confirma, os próximos entram na lista.
+const PAUSAS_NO_SINO = 20;
+
 /**
  * Anúncios ativos de peças sem estoque, da venda mais recente para a mais antiga.
  * Vem do estado, e não de eventos_sync: se a reimportação achar o anúncio ainda
  * ativo no canal, o aviso volta sozinho.
  * Devolve null quando a consulta falha, para a tela não dizer que está tudo certo.
  */
-export async function buscarPausasPendentes(supabase: Cliente): Promise<PausaPendente[] | null> {
-  const { data, error } = await supabase
-    .from("produtos")
-    .select("titulo, anuncios!inner(id, canal, url)")
-    .eq("quantidade", 0)
-    .eq("anuncios.status", "ativo")
-    .order("atualizado_em", { ascending: false });
-  if (error || !data) return null;
+export async function buscarPausasPendentes(supabase: Cliente): Promise<PausasPendentes | null> {
+  const { data, count, error } = await supabase
+    .from("anuncios")
+    .select("id, canal, url, produtos!inner(titulo)", { count: "exact" })
+    .eq("status", "ativo")
+    .eq("produtos.quantidade", 0)
+    .order("produtos(atualizado_em)", { ascending: false })
+    .order("id")
+    .limit(PAUSAS_NO_SINO)
+    .overrideTypes<AnuncioAtivo[], { merge: false }>();
+  if (error || !data || count === null) return null;
 
-  return data.flatMap(({ titulo, anuncios }) =>
-    anuncios.map(({ id, canal, url }) => ({ anuncioId: id, titulo, canal, url })));
+  return {
+    lista: data.map(({ id, canal, url, produtos }) => ({ anuncioId: id, titulo: produtos.titulo, canal, url })),
+    total: count,
+  };
 }
