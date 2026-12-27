@@ -29,7 +29,8 @@ const PAUSAS_NO_SINO = 20;
 export async function buscarPausasPendentes(supabase: Cliente): Promise<PausasPendentes | null> {
   const { data, count, error } = await supabase
     .from("anuncios")
-    .select("id, canal, url, produtos!inner(titulo)", { count: "exact" })
+    // A ordem só enxerga as colunas da peça que vêm no select: sem `atualizado_em`, a API recusa a consulta.
+    .select("id, canal, url, produtos!inner(titulo, atualizado_em)", { count: "exact" })
     .eq("status", "ativo")
     .eq("produtos.quantidade", 0)
     .order("produtos(atualizado_em)", { ascending: false })

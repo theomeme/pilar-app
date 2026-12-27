@@ -39,6 +39,18 @@ describe("buscarPausasPendentes", () => {
     expect(consulta.limit).toHaveBeenCalledWith(20);
   });
 
+  it("traz no select a coluna da peça que usa na ordem, senão a API do Supabase recusa a consulta", async () => {
+    const { cliente, consulta } = clienteCom({ data: [], count: 0, error: null });
+
+    await buscarPausasPendentes(cliente);
+
+    expect(consulta.order).toHaveBeenCalledWith("produtos(atualizado_em)", { ascending: false });
+    expect(consulta.select).toHaveBeenCalledWith(
+      expect.stringMatching(/produtos!inner\([^)]*\batualizado_em\b/),
+      { count: "exact" },
+    );
+  });
+
   it("devolve null quando a consulta falha", async () => {
     const { cliente } = clienteCom({ data: null, count: null, error: { message: "falhou" } });
 
