@@ -1,7 +1,7 @@
 import { Box, ChevronRight, Ellipsis } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { nomeCanal } from "@/lib/anuncio";
+import { nomeCanal, porCanal } from "@/lib/anuncio";
 import { reais } from "@/lib/dinheiro";
 import { fotoDaPeca, precoDaPeca, unidades, type PecaCatalogo } from "@/lib/pecas";
 import { selo } from "./estilos";
@@ -30,7 +30,7 @@ function PrecoDaPeca({ preco }: { preco: number | null }) {
 }
 
 function CanaisDaPeca({ anuncios }: { anuncios: PecaCatalogo["anuncios"] }) {
-  const canais = [...new Set(anuncios.map(({ canal }) => canal))];
+  const canais = [...new Set([...anuncios].sort(porCanal).map(({ canal }) => canal))];
   if (!canais.length) return <span className="text-suave">Sem anúncio</span>;
 
   return (

@@ -14,6 +14,7 @@
   color-scheme: light;
   --fundo: #f5f8fa;
   --nevoa: #eaf0f5;
+  --selecao: #dfeaf2;
   --superficie: #fff;
   --tinta: #161613;
   --suave: #535350;
@@ -34,6 +35,7 @@
     color-scheme: dark;
     --fundo: #101923;
     --nevoa: #223143;
+    --selecao: #2c4058;
     --superficie: #182432;
     --tinta: #f2f6fa;
     --suave: #b9c4d0;
@@ -54,6 +56,7 @@
 @theme inline {
   --color-fundo: var(--fundo);
   --color-nevoa: var(--nevoa);
+  --color-selecao: var(--selecao);
   --color-superficie: var(--superficie);
   --color-tinta: var(--tinta);
   --color-suave: var(--suave);

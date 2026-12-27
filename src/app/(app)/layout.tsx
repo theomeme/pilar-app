@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-dvh">
       <header className="relative z-20 border-b border-borda bg-superficie">
-        <div className="largura-app flex h-[63px] items-center gap-6 md:h-[79px] md:gap-10">
+        <div className="largura-app flex h-[63px] items-center gap-6 md:h-[79px] md:gap-8">
           <Link href="/painel" aria-label="Pilar" className="inline-flex text-destaque md:h-8 md:items-center md:border-r md:border-borda md:pr-5">
             <Marca />
           </Link>
