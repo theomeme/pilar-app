@@ -6,6 +6,7 @@ import { EscolherTema } from "@/components/escolher-tema";
 import { COOKIE_TEMA, lerTema } from "@/lib/tema";
 import { Marca } from "@/components/marca";
 import { Menu } from "@/components/menu";
+import { MenuDoTopo } from "@/components/menu-do-topo";
 import { NomeDaLoja } from "@/components/nome-da-loja";
 import { Notificacoes } from "@/components/notificacoes";
 import { identificacao, nomeDaLoja } from "@/lib/loja";
@@ -33,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="ml-auto flex h-full items-center gap-3 md:gap-5">
             <Notificacoes pausas={pausas} confirmarPausa={confirmarPausa} />
             <span aria-hidden="true" className="hidden h-8 border-l border-borda md:block" />
-            <details name="menu-do-topo" className="relative">
+            <MenuDoTopo className="relative">
               <summary className="flex min-h-11 max-w-56 items-center gap-2.5 text-sm font-bold" aria-label="Minha conta">
                 <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-nevoa text-xs text-destaque">
                   {iniciais}
@@ -51,7 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   </button>
                 </form>
               </div>
-            </details>
+            </MenuDoTopo>
           </div>
         </div>
       </header>

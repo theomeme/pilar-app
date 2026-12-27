@@ -105,7 +105,7 @@ export function PecaForm({
           <h2 className={subtitulo}>Anúncio no Enjoei</h2>
           <span className={selo.manual}>Manual</span>
         </div>
-        <div className="mt-7 grid min-w-0 gap-x-4 gap-y-5 sm:grid-cols-[1.94fr_1fr]">
+        <div className="mt-7 grid min-w-0 gap-x-4 gap-y-5 sm:grid-cols-[1.94fr_minmax(180px,1fr)]">
           <label className="campo-contornado">
             <span>Link do anúncio (opcional)</span>
             <span className="flex items-center">

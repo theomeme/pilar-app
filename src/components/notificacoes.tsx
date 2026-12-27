@@ -7,6 +7,7 @@ import { nomeCanal } from "@/lib/anuncio";
 import type { PausaPendente, PausasPendentes } from "@/lib/pausas";
 import { botaoSecundario, linkAcao, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
+import { MenuDoTopo } from "./menu-do-topo";
 
 type ConfirmarPausa = (anuncioId: string) => Promise<EstadoPausa>;
 
@@ -51,8 +52,7 @@ export function Notificacoes({ pausas, confirmarPausa }: {
 
   return (
     // Com pendências, no celular o painel se alinha ao cabeçalho para caber na tela.
-    // O mesmo `name` do menu da conta faz um fechar quando o outro abre.
-    <details name="menu-do-topo" className={total ? "md:relative" : "relative"}>
+    <MenuDoTopo className={total ? "md:relative" : "relative"}>
       <summary
         className="relative grid min-h-11 min-w-10 place-items-center text-destaque"
         aria-label={total ? `Notificações: ${total} ${total === 1 ? "anúncio" : "anúncios"} para pausar` : "Notificações"}
@@ -84,6 +84,6 @@ export function Notificacoes({ pausas, confirmarPausa }: {
           {pausas ? "Nenhuma notificação nova." : "Não foi possível carregar os avisos. Recarregue a página."}
         </p>
       )}
-    </details>
+    </MenuDoTopo>
   );
 }
