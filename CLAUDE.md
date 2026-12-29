@@ -38,7 +38,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - **Estilos:** reuse as classes de `src/components/estilos.ts` (`campo`, `botao`, `cartao`, `selo`, `titulo`...) e as cores por papel de `src/app/globals.css` (`bg-superficie`, `text-suave`, `text-erro`...), que já trocam no tema escuro. Use `dark:` só para o que não é cor.
 - **Supabase:**
   - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`. A rotina sem vendedor logado (`src/lib/sincronizacao/`) usa `@/lib/supabase/sincronizacao`, que ignora a RLS: filtre toda consulta por `user_id`.
-  - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
+  - Mutações pedidas pelo vendedor ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
   - Toda tabela tem `user_id` e **RLS** para o vendedor ver só os próprios dados. Tabela nova sem RLS não entra.
   - Tabela ou view nova, ou recriada, leva na mesma migration um `grant` para `authenticated`, só com o que o app usa. O Supabase não libera mais sozinho, e quem confere é `src/testes/permissoes.test.ts`.
   - Operações que precisam ser atômicas (ex.: baixar estoque e pausar anúncios) vão em função SQL (`registrar_venda_manual`, `salvar_peca`), não em várias chamadas do cliente.
