@@ -61,6 +61,10 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       to_regclass('public.sincronizacao_conta') is not null
       and exists (select from colunas where nome = 'anuncios.criado_em')
       and (select count(*) = 3 from funcoes
-            where nome in ('registrar_venda_manual', 'juntar_pecas', 'salvar_peca') and codigo ~ 'agendar_pausas'))
+            where nome in ('registrar_venda_manual', 'juntar_pecas', 'salvar_peca') and codigo ~ 'agendar_pausas')),
+    ('0017_baixa_vendas_mercado_livre.sql',
+      exists (select from colunas where nome = 'pedidos.quantidade_baixada')
+      and (select count(*) = 3 from funcoes
+            where nome in ('registrar_venda_mercado_livre', 'marcar_venda_cancelada', 'limpar_erro_ao_reconectar')))
   ) as conferencia (migration, aplicada)
  order by migration;
