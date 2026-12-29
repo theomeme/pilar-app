@@ -1,0 +1,359 @@
+// @vitest-environment node
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { cifrar } from "@/lib/mercado-livre/cripto";
+import { createClienteSincronizacao } from "@/lib/supabase/sincronizacao";
+import { apiFalsa, itemFalso, pedidoFalso, type ItemFalso, type PedidoFalso } from "@/testes/mercado-livre-falso";
+import type { ContaSincronizada } from "./processar";
+import { processarPedido, processarVendas } from "./vendas";
+
+const AGORA = "2026-12-29T15:20:00.000Z";
+const IMPORTACAO = "2026-12-25T14:21:00.000Z";
+
+const ligada: ContaSincronizada = {
+  conta_id: "conta-1",
+  user_id: "user-1",
+  vendas_conferidas_em: "2026-12-29T15:15:00.000Z",
+  ultimo_erro: null,
+  atualizada_em: "2026-12-29T15:15:00.000Z",
+};
+
+let log: MockInstance<typeof console.error>;
+let rpcs: [string, Record<string, unknown>][];
+let gravacoes: { tabela: string; filtros: Record<string, string>; campos: Record<string, unknown> }[];
+let consultas: URL[];
+let pedidosAoMl: URL[];
+
+type Respostas = {
+  pedidos?: PedidoFalso[];
+  /** Anúncios ativos no Pilar com a peça sem estoque. */
+  semEstoque?: string[];
+  itens?: ItemFalso[];
+  /** O que o banco responde a uma função. Um objeto com `code` é um erro. */
+  rpc?: (nome: string, parametros: Record<string, unknown>) => unknown;
+  ml?: (url: URL) => Response | undefined;
+  contas?: object[];
+  tokens?: object;
+};
+
+/** O Supabase e o Mercado Livre, os dois pelo `fetch`. */
+function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens }: Respostas = {}) {
+  const mercadoLivre = apiFalsa(itens, [], pedidos);
+  vi.stubGlobal("fetch", async (endereco: string | URL, opcoes: RequestInit = {}) => {
+    const url = new URL(endereco);
+    if (url.hostname === "api.mercadolibre.com") {
+      pedidosAoMl.push(url);
+      return ml?.(url) ?? mercadoLivre(url);
+    }
+
+    const tabela = url.pathname.replace("/rest/v1/", "");
+    if (tabela.startsWith("rpc/")) {
+      const parametros = JSON.parse(String(opcoes.body));
+      rpcs.push([tabela.slice(4), parametros]);
+      const resposta = rpc?.(tabela.slice(4), parametros) ?? "baixada";
+      const falhou = typeof resposta === "object" && "code" in resposta;
+      return Response.json(resposta, { status: falhou ? 500 : 200 });
+    }
+    if (opcoes.method === "PATCH") {
+      gravacoes.push({ tabela, filtros: Object.fromEntries(url.searchParams), campos: JSON.parse(String(opcoes.body)) });
+      return new Response(null, { status: 204 });
+    }
+
+    consultas.push(url);
+    if (tabela === "sincronizacao_conta") return Response.json(contas);
+    if (tabela === "contas_canal") {
+      return Response.json([{
+        id: `conta-de-${url.searchParams.get("user_id")?.slice(3)}`,
+        user_id: url.searchParams.get("user_id")?.slice(3),
+        apelido: "LOJA",
+        id_externo: "1001",
+        access_token_cifrado: cifrar("token-secreto"),
+        refresh_token_cifrado: cifrar("refresh-secreto"),
+        token_expira_em: "2026-12-29T20:00:00Z",
+        ...tokens,
+      }]);
+    }
+    if (url.searchParams.get("select") === "criado_em") return Response.json([{ criado_em: IMPORTACAO }]);
+    return Response.json(semEstoque.map((mlb) => ({ id: `anuncio-${mlb}`, id_externo: mlb, produto_id: `peca-${mlb}` })));
+  });
+}
+
+const conferir = (conta: Partial<ContaSincronizada> = {}, prazo = Date.now() + 40_000) =>
+  processarVendas(createClienteSincronizacao(), { ...ligada, ...conta }, prazo);
+const conferidasEm = () =>
+  gravacoes.filter(({ campos }) => campos.vendas_conferidas_em).map(({ campos }) => campos.vendas_conferidas_em);
+const errosGravados = () => gravacoes.map(({ campos }) => campos.ultimo_erro).filter(Boolean);
+const vendidos = () => rpcs.filter(([nome]) => nome === "registrar_venda_mercado_livre").map(([, p]) => p.p_pedido_externo);
+const em = (data: string, numero = Date.parse(data)) => pedidoFalso(numero, { date_closed: data, date_last_updated: data });
+
+beforeEach(() => {
+  rpcs = [];
+  gravacoes = [];
+  consultas = [];
+  pedidosAoMl = [];
+  log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.useFakeTimers({ now: new Date(AGORA), toFake: ["Date"] });
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://pilar.supabase.co");
+  vi.stubEnv("SUPABASE_SYNC_KEY", "sb_secret_teste_ficticio");
+  vi.stubEnv("ML_TOKEN_KEY", randomBytes(32).toString("base64"));
+  vi.stubEnv("ML_MOCK", "");
+  vi.stubEnv("SYNC_VENDAS", "1");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("conferência das vendas", () => {
+  it("recupera a venda cujo aviso se perdeu e guarda até onde leu", async () => {
+    servidores({
+      pedidos: [pedidoFalso(200, {
+        date_closed: "2026-12-29T15:16:00Z",
+        order_items: [
+          { item: { id: "MLB1" }, quantity: 2, unit_price: 35.9 },
+          { item: { id: "MLB2" }, quantity: 1, unit_price: 80 },
+        ],
+      })],
+    });
+
+    await conferir();
+
+    const venda = { p_user_id: "user-1", p_conta_id: "conta-1", p_pedido_externo: "200", p_vendido_em: "2026-12-29T15:16:00.000Z" };
+    expect(rpcs).toEqual([
+      ["registrar_venda_mercado_livre", { ...venda, p_item_externo: "MLB1", p_quantidade: 2, p_bruto_centavos: 7180 }],
+      ["registrar_venda_mercado_livre", { ...venda, p_item_externo: "MLB2", p_quantidade: 1, p_bruto_centavos: 8000 }],
+    ]);
+    expect(gravacoes).toEqual([{
+      tabela: "sincronizacao_conta",
+      filtros: { conta_id: "eq.conta-1", user_id: "eq.user-1", vendas_ativas: "eq.true" },
+      campos: { vendas_conferidas_em: AGORA, ultimo_erro: null, atualizada_em: AGORA },
+    }]);
+  });
+
+  it("volta duas horas, para o pedido que o Mercado Livre demorou a listar", async () => {
+    servidores({ pedidos: [em("2026-12-29T13:20:00Z")] });
+
+    await conferir();
+
+    expect(vendidos()).toHaveLength(1);
+    expect(pedidosAoMl[0].searchParams.get("order.date_last_updated.from")).toBe("2026-12-29T13:00:00.000-00:00");
+    expect(pedidosAoMl[0].searchParams.has("order.date_last_updated.to")).toBe(false);
+  });
+
+  it("na primeira vez lê desde a importação, sem deixar buraco entre as janelas", async () => {
+    // Um pedido a cada meia hora, da importação até agora.
+    const pedidos: PedidoFalso[] = [];
+    for (let t = Date.parse(IMPORTACAO); t < Date.parse(AGORA); t += 30 * 60_000) pedidos.push(em(new Date(t).toISOString()));
+    servidores({ pedidos });
+
+    await conferir({ vendas_conferidas_em: null });
+
+    expect(new Set(vendidos())).toEqual(new Set(pedidos.map(({ id }) => String(id))));
+    expect(conferidasEm()).toEqual([...conferidasEm()].sort());
+    expect(conferidasEm().at(-1)).toBe(AGORA);
+    expect(consultas.find((url) => url.searchParams.get("select") === "criado_em")?.searchParams.get("user_id")).toBe("eq.user-1");
+  });
+
+  it("se uma janela falha, guarda só até a anterior e a próxima execução continua dali", async () => {
+    let respostas = 0;
+    servidores({
+      pedidos: [em("2026-12-26T03:00:00Z", 1), em("2026-12-29T03:00:00Z", 2)],
+      ml: () => (++respostas === 4 ? new Response(null, { status: 503 }) : undefined),
+    });
+
+    await expect(conferir({ vendas_conferidas_em: null })).rejects.toMatchObject({ codigo: "temporario" });
+    expect(conferidasEm()).toEqual(["2026-12-25T18:00:00.000Z", "2026-12-26T00:00:00.000Z", "2026-12-26T06:00:00.000Z"]);
+    expect(errosGravados()).toEqual(["temporario"]);
+    expect(vendidos()).toEqual(["1"]);
+
+    await conferir({ vendas_conferidas_em: String(conferidasEm().at(-1)), ultimo_erro: "temporario" });
+    expect(vendidos()).toContain("2");
+    expect(gravacoes.at(-1)?.campos).toMatchObject({ vendas_conferidas_em: AGORA, ultimo_erro: null });
+  });
+
+  it("quando o prazo acaba, para entre duas janelas sem dar erro", async () => {
+    // Cada resposta do Mercado Livre leva 15 segundos.
+    servidores({ ml: () => void vi.setSystemTime(Date.now() + 15_000) });
+
+    await conferir({ vendas_conferidas_em: null });
+
+    expect(conferidasEm()).toHaveLength(3);
+    expect(errosGravados()).toEqual([]);
+  });
+
+  it("não avança se o banco recusa uma venda", async () => {
+    servidores({ pedidos: [em("2026-12-29T15:00:00Z")], rpc: () => ({ code: "57014", message: "tempo esgotado" }) });
+
+    await expect(conferir()).rejects.toMatchObject({ codigo: "banco_57014" });
+    expect(conferidasEm()).toEqual([]);
+    expect(errosGravados()).toEqual(["banco_57014"]);
+  });
+
+  it("não avança se o vendedor desligou a baixa no meio, senão a venda se perde", async () => {
+    servidores({ pedidos: [em("2026-12-29T15:00:00Z")], rpc: () => "desligada" });
+
+    await conferir();
+
+    expect(gravacoes).toEqual([]);
+  });
+
+  it("um pedido ilegível segura a conferência e aparece como erro, mas não impede as outras vendas", async () => {
+    const ilegivel = { ...em("2026-12-29T01:00:00Z", 1), order_items: [] };
+    servidores({ pedidos: [ilegivel, em("2026-12-29T01:30:00Z", 2), em("2026-12-29T15:00:00Z", 3)] });
+
+    await expect(conferir({ vendas_conferidas_em: "2026-12-29T00:00:00Z" })).rejects.toMatchObject({ codigo: "pedido_ilegivel" });
+
+    expect(vendidos()).toEqual(["2", "3"]);
+    expect(conferidasEm()).toEqual([]);
+    expect(errosGravados()).toEqual(["pedido_ilegivel"]);
+  });
+
+  it("cancelado avisa, e o que ainda não foi pago não faz nada", async () => {
+    servidores({
+      pedidos: [
+        pedidoFalso(1, { status: "cancelled", date_last_updated: "2026-12-29T15:00:00Z" }),
+        pedidoFalso(2, { status: "payment_required", date_last_updated: "2026-12-29T15:00:00Z" }),
+      ],
+    });
+
+    await conferir();
+
+    expect(rpcs).toEqual([["marcar_venda_cancelada", { p_user_id: "user-1", p_pedido_externo: "1" }]]);
+  });
+
+  it("pedido de outra loja é recusado", async () => {
+    const deOutra = pedidoFalso(1, { seller: { id: 9999 } });
+    servidores({ ml: () => Response.json({ results: [deOutra], paging: { total: 1 } }) });
+
+    await expect(conferir()).rejects.toMatchObject({ codigo: "outro_vendedor" });
+    expect(rpcs).toEqual([]);
+  });
+
+  describe("sem acesso às vendas", () => {
+    it("guarda o motivo, para Canais pedir a reconexão", async () => {
+      servidores({ ml: () => new Response(null, { status: 403 }) });
+      await expect(conferir()).rejects.toMatchObject({ codigo: "sem_permissao" });
+
+      servidores({ tokens: { access_token_cifrado: null } });
+      await expect(conferir()).rejects.toMatchObject({ codigo: "reconectar" });
+
+      expect(errosGravados()).toEqual(["sem_permissao", "reconectar"]);
+    });
+
+    it.each(["sem_permissao", "reconectar"])("com %s, só tenta de novo depois de uma hora", async (ultimo_erro) => {
+      servidores();
+
+      await conferir({ ultimo_erro, atualizada_em: "2026-12-29T14:21:00Z" });
+      expect([...consultas, ...pedidosAoMl, ...gravacoes]).toEqual([]);
+
+      await conferir({ ultimo_erro, atualizada_em: "2026-12-29T14:19:00Z" });
+      expect(gravacoes.at(-1)?.campos).toMatchObject({ ultimo_erro: null });
+    });
+
+    it("uma falha passageira não espera", async () => {
+      servidores();
+
+      await conferir({ ultimo_erro: "temporario" });
+
+      expect(pedidosAoMl).toHaveLength(1);
+    });
+  });
+
+  it("traz do canal o status dos anúncios sem estoque, e pede a pausa do que continua à venda", async () => {
+    servidores({
+      semEstoque: ["MLB1", "MLB2", "MLB3", "MLB4"],
+      itens: [itemFalso(1, { status: "paused" }), itemFalso(2, { status: "closed" }), itemFalso(3)],
+    });
+
+    await conferir();
+
+    expect(gravacoes.filter(({ tabela }) => tabela === "anuncios")).toEqual([
+      ["pausado", "in.(anuncio-MLB1)"],
+      ["encerrado", "in.(anuncio-MLB2)"],
+    ].map(([status, id]) => ({
+      tabela: "anuncios",
+      filtros: { user_id: "eq.user-1", status: "eq.ativo", id },
+      campos: { status, atualizado_em: AGORA },
+    })));
+    expect(rpcs).toEqual([["agendar_pausas", { p_user_id: "user-1", p_produto_id: "peca-MLB3" }]]);
+    const filtros = Object.fromEntries(consultas.at(-1)!.searchParams);
+    expect(filtros).toMatchObject({ user_id: "eq.user-1", status: "eq.ativo", "produtos.quantidade": "eq.0" });
+  });
+});
+
+describe("um pedido só", () => {
+  const contas = [
+    { conta_id: "conta-1", user_id: "user-1", contas_canal: { id_externo: "1001" } },
+    { conta_id: "conta-2", user_id: "user-2", contas_canal: { id_externo: "1001" } },
+  ];
+
+  it("o aviso vale para cada vendedor que tem a loja, e a falha de um não para o outro", async () => {
+    let respostas = 0;
+    servidores({ contas, pedidos: [pedidoFalso(200)], ml: () => (++respostas === 1 ? new Response(null, { status: 500 }) : undefined) });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 1, falhas: 1 });
+
+    expect(Object.fromEntries(consultas[0].searchParams)).toMatchObject({
+      vendas_ativas: "eq.true",
+      "contas_canal.canal": "eq.mercado_livre",
+      "contas_canal.id_externo": "eq.1001",
+    });
+    expect(rpcs.map(([, parametros]) => [parametros.p_user_id, parametros.p_conta_id])).toEqual([["user-2", "conta-2"]]);
+    expect(log.mock.calls.flat()).toEqual(["Sincronização: pedido 200 da conta conta-1 falhou (temporario)."]);
+  });
+
+  it("não guarda erro nem avança a conferência: um aviso falso não pode mexer na tela", async () => {
+    servidores({ contas });
+
+    await expect(processarPedido("404", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 2 });
+
+    expect(gravacoes).toEqual([]);
+  });
+
+  it("recusa o pedido de outra loja, mesmo com o acesso do vendedor", async () => {
+    servidores({ contas: contas.slice(0, 1), pedidos: [pedidoFalso(200, { seller: { id: 9999 } })] });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 1 });
+
+    expect(rpcs).toEqual([]);
+  });
+
+  it("depois da venda, tira do sino o anúncio que o Mercado Livre já pausou", async () => {
+    servidores({
+      contas: contas.slice(0, 1),
+      pedidos: [pedidoFalso(200)],
+      semEstoque: ["MLB1"],
+      itens: [itemFalso(1, { status: "paused" })],
+    });
+
+    await processarPedido("200", { lojaId: "1001" });
+
+    expect(gravacoes.map(({ tabela, campos }) => [tabela, campos.status])).toEqual([["anuncios", "pausado"]]);
+  });
+
+  it("a venda repetida, ou de um anúncio que não está no Pilar, não conta como venda nova", async () => {
+    servidores({ contas, pedidos: [pedidoFalso(200)], rpc: (_, { p_user_id }) => (p_user_id === "user-1" ? "repetida" : "sem_anuncio") });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 0 });
+  });
+
+  it("a venda simulada procura só a conta de quem clicou", async () => {
+    servidores();
+
+    await processarPedido("200", { userId: "user-1" });
+
+    expect(consultas[0].searchParams.get("user_id")).toBe("eq.user-1");
+    expect(consultas[0].searchParams.has("contas_canal.id_externo")).toBe(false);
+  });
+
+  it("com a baixa não liberada no ambiente, não consulta nada", async () => {
+    vi.stubEnv("SYNC_VENDAS", "");
+    servidores({ contas });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 0 });
+    expect(consultas).toEqual([]);
+  });
+});

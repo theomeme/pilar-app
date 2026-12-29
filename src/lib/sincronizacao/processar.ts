@@ -1,5 +1,5 @@
-import { ErroMercadoLivre } from "@/lib/mercado-livre/oauth";
 import { createClienteSincronizacao, type ClienteSincronizacao } from "@/lib/supabase/sincronizacao";
+import { codigoDoErro } from "./erros";
 import { sincronizacaoLiberada } from "./opcoes";
 import { processarPausas } from "./pausas";
 import { processarVendas } from "./vendas";
@@ -7,20 +7,20 @@ import { processarVendas } from "./vendas";
 // A rota tem 60 segundos. A folga é para a etapa em curso terminar.
 const TEMPO_MS = 40_000;
 
+/** A linha de `sincronizacao_conta` que uma etapa recebe. */
+export type ContaSincronizada = {
+  conta_id: string;
+  user_id: string;
+  vendas_conferidas_em: string | null;
+  ultimo_erro: string | null;
+  atualizada_em: string;
+};
+
 /**
  * Uma etapa da sincronização de uma conta. Depois de `prazo`, não começa trabalho novo: a próxima
  * execução continua.
  */
-export type Etapa = (
-  supabase: ClienteSincronizacao,
-  conta: { conta_id: string; user_id: string },
-  prazo: number,
-) => Promise<void>;
-
-function codigoDoErro(erro: unknown): string {
-  if (erro instanceof ErroMercadoLivre) return erro.codigo;
-  return erro instanceof Error ? erro.name : "desconhecido";
-}
+export type Etapa = (supabase: ClienteSincronizacao, conta: ContaSincronizada, prazo: number) => Promise<void>;
 
 /**
  * Sincroniza as contas que ligaram alguma opção, ou só a de `userId`. O erro de uma conta não para
@@ -37,7 +37,7 @@ export async function processarSincronizacao({ userId }: { userId?: string } = {
   const ligadas = [vendas && "vendas_ativas.is.true", pausa && "pausa_ativa.is.true"].filter(Boolean);
   let consulta = supabase
     .from("sincronizacao_conta")
-    .select("conta_id, user_id, vendas_ativas, pausa_ativa")
+    .select("conta_id, user_id, vendas_ativas, pausa_ativa, vendas_conferidas_em, ultimo_erro, atualizada_em")
     .or(ligadas.join(","))
     // Quem espera há mais tempo vai primeiro: o que não couber no prazo não fica sempre para trás.
     .order("vendas_conferidas_em", { ascending: true, nullsFirst: true });
