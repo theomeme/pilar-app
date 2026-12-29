@@ -56,3 +56,15 @@ export const ANUNCIOS_SIMULADOS = [
     permalink: "https://produto.mercadolivre.com.br/MLB1003",
   },
 ];
+
+/**
+ * Uma jaqueta vendida e paga. O número do pedido é o instante da venda em milissegundos, então cada
+ * clique em "Simular venda no Mercado Livre" cria um pedido novo.
+ */
+export const pedidoSimulado = (id: string) => ({
+  id,
+  status: "paid",
+  date_closed: new Date(Number(id)).toISOString(),
+  seller: { id: USUARIO_SIMULADO.id },
+  order_items: [{ item: { id: "MLB1001" }, quantity: 1, unit_price: 100 }],
+});
