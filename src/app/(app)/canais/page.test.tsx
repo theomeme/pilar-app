@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cifrar } from "@/lib/mercado-livre/cripto";
 
 const createClient = vi.fn();
@@ -16,9 +16,13 @@ vi.mock("../painel/actions", () => ({
   desconectarMercadoLivre: vi.fn(async () => undefined),
   importarAnuncios: vi.fn(async () => undefined),
 }));
+vi.mock("./actions", () => ({
+  configurarSincronizacao: vi.fn(async () => undefined),
+  sincronizarAgora: vi.fn(async () => undefined),
+}));
 
 /** `respostas` troca o que uma consulta devolve. Sem ela, a conta está conectada e nada falha. */
-function clienteCanais(respostas: Partial<Record<"conta" | "enjoei", object>> = {}) {
+function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincronizacao", object>> = {}) {
   const conta = respostas.conta ?? {
     data: {
       id: "conta-1",
@@ -38,6 +42,9 @@ function clienteCanais(respostas: Partial<Record<"conta" | "enjoei", object>> = 
       select: vi.fn((_: string, opcoes?: { head: boolean }) => ({
         eq: vi.fn((coluna: string) => {
           if (tabela === "contas_canal") return { maybeSingle: vi.fn(async () => conta) };
+          if (tabela === "sincronizacao_conta") {
+            return { maybeSingle: vi.fn(async () => respostas.sincronizacao ?? { data: null, error: null }) };
+          }
           if (tabela === "produtos") return Promise.resolve({ count: 5, error: null });
           if (coluna === "canal") {
             return { not: vi.fn(async () => respostas.enjoei ?? { count: 3, error: null }) };
@@ -62,7 +69,9 @@ describe("Canais de venda", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.ML_TOKEN_KEY = randomBytes(32).toString("base64");
+    for (const variavel of ["SYNC_VENDAS", "SYNC_PAUSA", "ML_MOCK"]) vi.stubEnv(variavel, "");
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it("só diz Desconectado e oferece conectar quando a consulta da conta respondeu", async () => {
     createClient.mockResolvedValue(clienteCanais({ conta: { data: null, error: null } }));
@@ -110,5 +119,71 @@ describe("Canais de venda", () => {
     expect(canal("Mercado Livre").getByText("LOJA_TESTE · Conta principal")).toBeInTheDocument();
     expect(canal("Mercado Livre").getByRole("button", { name: "Importar anúncios" })).toBeInTheDocument();
     expect(canal("Mercado Livre").getByText("4")).toBeInTheDocument();
+  });
+
+  describe("reconectar sem desconectar", () => {
+    const reconectar = () => canal("Mercado Livre").queryByRole("link", { name: "Reconectar conta" });
+
+    it("com a conta conectada, dá para renovar a permissão sem soltar os anúncios", async () => {
+      createClient.mockResolvedValue(clienteCanais());
+      await renderCanais();
+
+      expect(reconectar()).toHaveAttribute("href", "/api/integracoes/mercadolivre/conectar");
+    });
+
+    it("quando a conexão caiu, só o botão principal reconecta", async () => {
+      const conta = { data: { id: "conta-1", access_token_cifrado: null, refresh_token_cifrado: null }, error: null };
+      createClient.mockResolvedValue(clienteCanais({ conta }));
+      await renderCanais();
+
+      expect(canal("Mercado Livre").getByRole("link", { name: "Reconectar Mercado Livre" })).toBeInTheDocument();
+      expect(reconectar()).not.toBeInTheDocument();
+    });
+  });
+
+  describe("sincronização", () => {
+    const opcoes = () =>
+      canal("Mercado Livre").queryAllByRole("listitem").map((item) => item.querySelector("h3")?.textContent);
+
+    it("com as variáveis vazias, a tela não mostra nem consulta nada", async () => {
+      const cliente = clienteCanais();
+      createClient.mockResolvedValue(cliente);
+      await renderCanais();
+
+      expect(opcoes()).toEqual([]);
+      expect(cliente.from).not.toHaveBeenCalledWith("sincronizacao_conta");
+    });
+
+    it("mostra só a opção liberada no ambiente", async () => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      createClient.mockResolvedValue(clienteCanais());
+      await renderCanais();
+
+      expect(opcoes()).toEqual(["Baixa automática"]);
+      expect(canal("Mercado Livre").getByText("Desligada")).toBeInTheDocument();
+      expect(canal("Mercado Livre").queryByRole("button", { name: "Sincronizar agora" })).not.toBeInTheDocument();
+    });
+
+    it("mostra o que o vendedor ligou, e o botão de teste no modo simulado", async () => {
+      for (const variavel of ["SYNC_VENDAS", "SYNC_PAUSA", "ML_MOCK"]) vi.stubEnv(variavel, "1");
+      const sincronizacao = { data: { vendas_ativas: false, pausa_ativa: true }, error: null };
+      createClient.mockResolvedValue(clienteCanais({ sincronizacao }));
+      await renderCanais();
+
+      expect(opcoes()).toEqual(["Baixa automática", "Pausa automática"]);
+      expect(canal("Mercado Livre").getAllByRole("status").map((selo) => selo.textContent)).toEqual(["Desligada", "Ligada"]);
+      expect(canal("Mercado Livre").getByRole("button", { name: "Sincronizar agora" })).toBeInTheDocument();
+    });
+
+    it("se a consulta falha, avisa em vez de dizer que está desligada", async () => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      createClient.mockResolvedValue(clienteCanais({ sincronizacao: { data: null, error: { code: "57014" } } }));
+      await renderCanais();
+
+      expect(canal("Mercado Livre").getByRole("alert")).toHaveTextContent(
+        "Não foi possível carregar a sincronização. Tente novamente.",
+      );
+      expect(canal("Mercado Livre").queryByText("Desligada")).not.toBeInTheDocument();
+    });
   });
 });

@@ -61,3 +61,31 @@ describe("cookie de sessão", () => {
     expect(resposta.cookies.get(COOKIE)).toMatchObject({ httpOnly: true, secure: true });
   });
 });
+
+describe("quem entra sem sessão", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://pilar.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function semSessao(caminho: string) {
+    const { updateSession } = await import("./middleware");
+    return (await updateSession(new NextRequest(`https://pilar.test${caminho}`, { method: "POST" }))).headers.get("location");
+  }
+
+  it("a rota do agendamento passa: quem confere o segredo é ela", async () => {
+    expect(await semSessao("/api/sincronizacao/processar")).toBeNull();
+  });
+
+  it.each([
+    "/api/sincronizacao/processar/outra",
+    "/api/sincronizacao/processar2",
+    "/api/sincronizacao",
+    "/api/integracoes/mercadolivre/conectar",
+    "/canais",
+  ])("%s continua pedindo login", async (caminho) => {
+    expect(await semSessao(caminho)).toBe("https://pilar.test/login");
+  });
+});

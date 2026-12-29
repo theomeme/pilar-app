@@ -1,13 +1,17 @@
 import { Box, Info, Link2 } from "lucide-react";
 import Link from "next/link";
 import { DesconectarMercadoLivre } from "@/components/desconectar-mercado-livre";
-import { botao, botaoSecundario, cartao, selo, subtitulo, textoSuave, titulo } from "@/components/estilos";
+import { botao, botaoSecundario, cartao, linkAcao, selo, subtitulo, textoSuave, titulo } from "@/components/estilos";
 import { IdentidadeCanal } from "@/components/identidade-canal";
 import { ImportarAnuncios } from "@/components/importar-anuncios";
+import { SincronizacaoMercadoLivre } from "@/components/sincronizacao-mercado-livre";
 import { urlPecas } from "@/lib/filtros-pecas";
 import { contaPrecisaReconectar } from "@/lib/mercado-livre/conta";
+import { modoSimulado } from "@/lib/mercado-livre/oauth";
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { createClient } from "@/lib/supabase/server";
 import { desconectarMercadoLivre, importarAnuncios } from "../painel/actions";
+import { configurarSincronizacao, sincronizarAgora } from "./actions";
 
 export const metadata = { title: "Canais de venda · Pilar" };
 
@@ -34,14 +38,19 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
 
   const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
   const conectada = Boolean(conta) && !reconectar;
-  const [ativos, vinculadas, atualizacao] = conta ? await Promise.all([
+  const liberadas = (["vendas", "pausa"] as const).filter(sincronizacaoLiberada);
+  const [ativos, vinculadas, atualizacao, sincronizacao] = conta ? await Promise.all([
     supabase.from("anuncios").select("id", { count: "exact", head: true })
       .eq("conta_id", conta.id).eq("status", "ativo"),
     supabase.from("produtos").select("id, anuncios!inner()", { count: "exact", head: true })
       .eq("anuncios.conta_id", conta.id),
     supabase.from("anuncios").select("atualizado_em")
       .eq("conta_id", conta.id).order("atualizado_em", { ascending: false }).limit(1).maybeSingle(),
-  ]) : [null, null, null];
+    // Sem linha, o vendedor nunca ligou nada.
+    liberadas.length > 0
+      ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa").eq("conta_id", conta.id).maybeSingle()
+      : null,
+  ]) : [null, null, null, null];
 
   return (
     <>
@@ -99,12 +108,31 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                   </dd>
                 </div>
               </dl>
+              {sincronizacao?.error ? (
+                <p role="alert" className="border-b border-borda py-4 text-sm text-erro">
+                  Não foi possível carregar a sincronização. Tente novamente.
+                </p>
+              ) : sincronizacao && (
+                <SincronizacaoMercadoLivre
+                  opcoes={liberadas.map((opcao) => ({
+                    opcao,
+                    ligada: Boolean(opcao === "vendas" ? sincronizacao.data?.vendas_ativas : sincronizacao.data?.pausa_ativa),
+                  }))}
+                  configurar={configurarSincronizacao}
+                  sincronizar={modoSimulado() ? sincronizarAgora : undefined}
+                />
+              )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-center gap-2 text-sm text-suave">
                   <Info size={17} className="shrink-0" aria-hidden="true" />
                   Ao importar, o Pilar atualiza as peças já vinculadas.
                 </p>
-                <DesconectarMercadoLivre action={desconectarMercadoLivre} />
+                <div className="flex flex-wrap items-center gap-x-6">
+                  {conectada && (
+                    <a href="/api/integracoes/mercadolivre/conectar" className={`${linkAcao} min-h-10`}>Reconectar conta</a>
+                  )}
+                  <DesconectarMercadoLivre action={desconectarMercadoLivre} />
+                </div>
               </div>
             </>
           )}
