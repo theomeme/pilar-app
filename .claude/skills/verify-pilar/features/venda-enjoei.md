@@ -1,6 +1,6 @@
 # Venda no Enjoei
 
-Como o Enjoei não tem API, o vendedor registra a venda à mão na ficha da peça. Isso baixa uma unidade, grava o pedido e, se o estoque zerar, marca o anúncio do Enjoei como pausado e cria eventos de sincronização para os outros anúncios ativos. É a promessa central do Pilar: a mesma peça não pode ser vendida duas vezes.
+Como o Enjoei não tem API, o vendedor registra a venda à mão na ficha da peça. Isso baixa uma unidade, grava o pedido e, se o estoque zerar, marca o anúncio do Enjoei como pausado e cria eventos de sincronização para os outros anúncios que possam estar no ar. É a promessa central do Pilar: a mesma peça não pode ser vendida duas vezes.
 
 ## Sub-features
 
@@ -8,7 +8,7 @@ Como o Enjoei não tem API, o vendedor registra a venda à mão na ficha da peç
 - `venda-zerar` com estoque 0: botão `Vendi no Enjoei` desabilitado, selo "Vendida" na lista, anúncio `pausado` no banco.
 - `venda-preco` recusa preço inválido com "Preço inválido. Use por exemplo 89,90.".
 - `venda-sem-estoque` responde "Esta peça já está sem estoque." se a venda chegar com quantidade 0.
-- `venda-eventos` grava `eventos_sync` para os outros anúncios ativos da peça (Mercado Livre e Amazon ainda não têm tela para criar esses anúncios).
+- `venda-eventos` grava `eventos_sync` para os outros anúncios da peça. No Mercado Livre entram também os pausados e encerrados, porque o status guardado no Pilar pode estar velho (Mercado Livre e Amazon ainda não têm tela para criar esses anúncios).
 
 ## How to get to it (user POV)
 

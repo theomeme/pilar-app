@@ -29,6 +29,12 @@ it("nenhuma tabela ou view abre para o visitante sem login", async () => {
   expect(await tabelasEmQue("anon", true, "select, insert, update, delete")).toEqual([]);
 });
 
+it("função que roda com os poderes de dona do banco não abre para o visitante, também nas próximas migrations", async () => {
+  expect(await banco.conferir(`
+    select proname as funcao from pg_proc
+     where pronamespace = 'public'::regnamespace and prosecdef and has_function_privilege('anon', oid, 'execute')`)).toEqual([]);
+});
+
 it.each([
   ["conecta o Mercado Livre", "insert into contas_canal (user_id, canal, id_externo) values (auth.uid(), 'mercado_livre', '1')"],
   ["renova o acesso ao Mercado Livre", "update contas_canal set atualizada_em = now()"],

@@ -43,6 +43,7 @@ Controle de estoque para quem vende peças únicas em mais de um canal.<br>
         <li><a href="#instalação">Instalação</a></li>
         <li><a href="#variáveis-de-ambiente">Variáveis de ambiente</a></li>
         <li><a href="#e-mail-de-acesso">E-mail de acesso</a></li>
+        <li><a href="#sincronização-automática">Sincronização automática</a></li>
         <li><a href="#comandos">Comandos</a></li>
       </ul>
     </li>
@@ -108,7 +109,7 @@ No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada a
 
 ## Como uma venda altera o estoque
 
-O botão **Vendi no Enjoei** chama a função [`registrar_venda_manual`](supabase/migrations/0003_hardening_venda_manual.sql) no PostgreSQL. Em uma única transação, ela baixa uma unidade e grava o pedido. Se era a última unidade, também marca o anúncio do Enjoei como pausado e registra um evento para cada outro anúncio ativo da peça. Se algo falhar, nada é gravado.
+O botão **Vendi no Enjoei** chama a função [`registrar_venda_manual`](supabase/migrations/0016_base_sincronizacao.sql) no PostgreSQL. Em uma única transação, ela baixa uma unidade e grava o pedido. Se era a última unidade, também marca o anúncio do Enjoei como pausado e registra um evento para cada outro anúncio da peça que possa estar no ar. Se algo falhar, nada é gravado.
 
 ```mermaid
 flowchart TD
@@ -148,7 +149,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    npm ci
    ```
 
-2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0015`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
+2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0016`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
 
    <details>
    <summary>O que cada migration faz</summary>
@@ -170,8 +171,11 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    | [`0013`](supabase/migrations/0013_salvar_peca.sql) | Cria a função que salva a peça, o link e o preço do Enjoei juntos |
    | [`0014`](supabase/migrations/0014_sem_preco_so_em_estoque.sql) | Conta em **Sem preço** só as peças em estoque |
    | [`0015`](supabase/migrations/0015_foto_do_anuncio.sql) | Guarda o endereço da foto de cada anúncio importado |
+   | [`0016`](supabase/migrations/0016_base_sincronizacao.sql) | Prepara a sincronização com o Mercado Livre e pede a pausa sempre que o estoque de uma peça zera |
 
    Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0014` em seguida.
+
+   Repetir a `0002`, a `0003`, a `0008` ou a `0013` também traz de volta uma função antiga, que não pede todas as pausas. O `conferir.sql` acusa a `0016`. Execute de novo só essa função, copiada da `0016`.
 
    </details>
 
@@ -205,6 +209,9 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
 | `ML_TOKEN_KEY` | Mercado Livre real ou simulado | Chave de 32 bytes em base64 que criptografa os tokens. Para gerar:<br>`openssl rand -base64 32` |
 | `ML_MOCK` | Mercado Livre simulado | `1`. Não tem efeito em produção |
 | `ML_CLIENT_ID`, `ML_CLIENT_SECRET` e `ML_REDIRECT_URI` | Mercado Livre real | Credenciais e endereço de retorno do aplicativo criado no Mercado Livre |
+| `SUPABASE_SYNC_KEY` | Sincronização automática | Outra chave secreta `sb_secret_...`, diferente da do login. Só no servidor |
+| `SYNC_SECRET` | Sincronização automática | Segredo que o agendamento envia. Sem ele, a rota responde 404. Para gerar:<br>`openssl rand -base64 32` |
+| `SYNC_VENDAS` e `SYNC_PAUSA` | Sincronização automática | `1` libera a baixa das vendas ou a pausa dos anúncios. [Ainda não ligue](#sincronização-automática) |
 
 ### Comandos
 
@@ -231,6 +238,49 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 8. No Supabase, crie uma chave secreta dedicada, chamada `login-vercel`. Staging e produção usam chaves diferentes.
 9. Na Vercel, defina `SUPABASE_SECRET_KEY` como variável sensível e `LOGIN_COM_CODIGO=1`, separadamente para Preview e Production, e publique de novo.
 
+### Sincronização automática
+
+Por enquanto só a base está pronta. A baixa das vendas do Mercado Livre chega com a migration `0017`, e a pausa dos anúncios, com a `0018`. Até lá, deixe as variáveis da sincronização vazias: nada roda, e **Canais** não mostra as opções.
+
+Quando a primeira chegar, faça isto em produção:
+
+1. No Supabase, crie uma chave secreta dedicada, chamada `sync-vercel`. Na Vercel, defina `SUPABASE_SYNC_KEY` com essa chave e `SYNC_SECRET` com um segredo novo, as duas como variáveis sensíveis.
+2. Defina `SYNC_VENDAS=1` ou `SYNC_PAUSA=1` e publique de novo. A opção aparece em **Canais** desligada, e cada vendedor liga a sua.
+3. No **SQL Editor** do Supabase, agende uma chamada a cada 5 minutos. Troque o segredo na segunda linha do Vault e não salve a consulta: ele não pode ir para o repositório.
+
+   ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net with schema extensions;
+
+   select vault.create_secret('https://pilar-app.vercel.app/api/sincronizacao/processar', 'sincronizacao_url');
+   select vault.create_secret('<SYNC_SECRET>', 'sincronizacao_segredo');
+
+   -- Sem timeout_milliseconds, o pg_net desiste da resposta em 2 segundos.
+   select cron.schedule('sincronizar', '*/5 * * * *', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'sincronizacao_url'),
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'sincronizacao_segredo')
+       ),
+       timeout_milliseconds := 60000
+     );
+   $$);
+
+   -- O histórico do pg_cron não é apagado sozinho.
+   select cron.schedule('limpar-historico-do-cron', '0 6 * * *', $$
+     delete from cron.job_run_details where end_time < now() - interval '7 days';
+   $$);
+   ```
+
+4. Espere 5 minutos e confira as respostas. O esperado é `200`. `401` quer dizer que o segredo do Vault não é o da Vercel, e `404`, que a Vercel está sem o `SYNC_SECRET`.
+
+   ```sql
+   select created, status_code, content, error_msg from net._http_response order by created desc limit 5;
+   ```
+
+Para parar o agendamento, execute `select cron.unschedule('sincronizar');`. O Preview não tem agendamento: com `ML_MOCK=1` e uma opção liberada, **Canais** mostra o botão **Sincronizar agora**.
+
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Uso
@@ -248,7 +298,7 @@ Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML
 
 ## Arquitetura
 
-Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servidor, as alterações do vendedor passam por Server Actions e o que precisa ser atômico fica em funções SQL.
+Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servidor, as alterações do vendedor passam por Server Actions e o que precisa ser atômico fica em funções SQL. A sincronização roda sem vendedor logado, numa rota que só o [agendamento](#sincronização-automática) chama.
 
 ### Modelo de dados
 
@@ -257,6 +307,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 | `produtos` | A peça, com quantidade e custo |
 | `anuncios` | O anúncio da peça em um canal, com link, preço e status |
 | `contas_canal` | A conta conectada, com os tokens criptografados |
+| `sincronizacao_conta` | O que o vendedor ligou na sincronização e até onde as vendas foram conferidas |
 | `pedidos` | As vendas |
 | `eventos_sync` | As pausas pendentes e confirmadas |
 | `valor_estoque` | O total do estoque a preço de venda, sem as peças pausadas |
@@ -269,6 +320,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 | [`src/components/`](src/components/) | Formulários, listas, diálogos e avisos |
 | [`src/lib/`](src/lib/) | Regras do catálogo, clientes do Supabase e conversão entre reais e centavos |
 | [`src/lib/mercado-livre/`](src/lib/mercado-livre/) | Conexão da conta, criptografia dos tokens e importação dos anúncios |
+| [`src/lib/sincronizacao/`](src/lib/sincronizacao/) | Rotina do servidor que sincroniza as contas sem o vendedor logado |
 | [`src/testes/`](src/testes/) | Testes que rodam as migrations em um Postgres em memória |
 | [`supabase/migrations/`](supabase/migrations/) | Tabelas, políticas de acesso e funções do banco |
 
@@ -278,6 +330,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 - Os tokens do Mercado Livre são gravados com AES-256-GCM.
 - A sessão fica em um cookie `httpOnly`, que os scripts da página não conseguem ler.
 - Vendas e eventos são histórico: o vendedor cria e consulta, mas não apaga.
+- A rotina do servidor usa uma chave própria. Nas tabelas do catálogo e das vendas, ela lê e altera, mas não apaga.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 

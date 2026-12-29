@@ -27,8 +27,20 @@ function clienteMemoria(inicial: Linha | null) {
   builder.then = (resolve: (valor: { error: null }) => unknown) =>
     Promise.resolve({ error: null }).then(resolve);
 
+  /** Como `reservar_renovacao_token`: só um por vez, e a reserva vence em 30 segundos. */
+  const reservar = vi.fn(async () => {
+    const livre = !linha?.renovando_ate || Number(linha.renovando_ate) < Date.now();
+    if (livre) linha = { ...linha, renovando_ate: Date.now() + 30_000 };
+    return { data: livre, error: null };
+  });
+
   return {
     updates,
+    reservar,
+    /** O que outro servidor grava na conta enquanto este roda. */
+    gravarPorFora(dados: Linha) {
+      linha = { ...linha, ...dados };
+    },
     /** A próxima leitura da conta volta com `error`, como o cliente do Supabase faz. */
     falharProximaLeitura() {
       const error = { code: "57014", message: "canceling statement due to statement timeout" };
@@ -39,6 +51,7 @@ function clienteMemoria(inicial: Linha | null) {
     },
     client: {
       from: vi.fn(() => builder),
+      rpc: reservar,
     },
   };
 }
@@ -118,7 +131,6 @@ describe("conta do Mercado Livre", () => {
       contaId: "conta-1",
       idExterno: "99",
     });
-    expect(memoria.updates).toHaveLength(1);
     const update = memoria.updates[0];
     expect(decifrar(String(update.access_token_cifrado))).toBe("acesso-novo");
     expect(decifrar(String(update.refresh_token_cifrado))).toBe("refresh-novo");
@@ -180,6 +192,88 @@ describe("conta do Mercado Livre", () => {
 
     expect(chamadas).toBe(1);
     expect(a).toEqual(b);
+  });
+
+  describe("quando a rotina do servidor e o vendedor precisam do token juntos", () => {
+    const vencida = () => ({
+      id: "conta-1",
+      user_id: "user-1",
+      id_externo: "99",
+      access_token_cifrado: cifrar("acesso-velho"),
+      refresh_token_cifrado: cifrar("refresh-velho"),
+      token_expira_em: new Date(Date.now() - 1000).toISOString(),
+    });
+    const renovada = () => ({
+      access_token_cifrado: cifrar("acesso-do-outro"),
+      refresh_token_cifrado: cifrar("refresh-do-outro"),
+      token_expira_em: new Date(Date.now() + 6 * 60 * 60_000).toISOString(),
+      renovando_ate: null,
+    });
+    const respostaNova = () =>
+      Response.json({ access_token: "acesso-novo", refresh_token: "refresh-novo", expires_in: 21600, user_id: 99 });
+
+    afterEach(() => vi.useRealTimers());
+
+    it("espera quem já está renovando e usa o token que ele gravar", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const memoria = clienteMemoria({ ...vencida(), renovando_ate: Date.now() + 30_000 });
+
+      const espera = obterTokenValido(memoria.client as never, "user-1");
+      setTimeout(() => memoria.gravarPorFora(renovada()), 50);
+
+      await expect(espera).resolves.toMatchObject({ ok: true, accessToken: "acesso-do-outro" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("se o outro não termina em 5 segundos, desiste sem gastar o refresh token", async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const memoria = clienteMemoria({ ...vencida(), renovando_ate: Date.now() + 30_000 });
+
+      const desistiu = expect(obterTokenValido(memoria.client as never, "user-1")).rejects.toMatchObject({ codigo: "falha" });
+      await vi.advanceTimersByTimeAsync(5_500);
+
+      await desistiu;
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("não reusa o refresh token que o outro gastou entre a leitura e a reserva", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const memoria = clienteMemoria(vencida());
+      memoria.reservar.mockImplementationOnce(async () => {
+        memoria.gravarPorFora(renovada());
+        return { data: true, error: null };
+      });
+
+      await expect(obterTokenValido(memoria.client as never, "user-1")).resolves.toMatchObject({
+        ok: true,
+        accessToken: "acesso-do-outro",
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("se a renovação falha, quem tentar em seguida não espera a reserva vencer", async () => {
+      const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(respostaNova());
+      vi.stubGlobal("fetch", fetchMock);
+      const memoria = clienteMemoria(vencida());
+
+      await expect(obterTokenValido(memoria.client as never, "user-1")).rejects.toThrow("fetch failed");
+      expect(memoria.linha).toMatchObject({ renovando_ate: null });
+      await expect(obterTokenValido(memoria.client as never, "user-1")).resolves.toMatchObject({ accessToken: "acesso-novo" });
+    });
+
+    it("se a reserva falha no banco, não arrisca renovar sem ela", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      const memoria = clienteMemoria(vencida());
+      memoria.reservar.mockResolvedValueOnce({ data: null, error: { code: "57014" } } as never);
+
+      await expect(obterTokenValido(memoria.client as never, "user-1")).rejects.toMatchObject({ codigo: "falha" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it("com invalid_grant não apaga a conta e pede para conectar de novo", async () => {

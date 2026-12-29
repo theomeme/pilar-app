@@ -12,7 +12,7 @@ with
      where table_schema = 'public'
   ),
   funcoes as (
-    select proname as nome, proargnames as parametros, proconfig as opcoes
+    select proname as nome, proargnames as parametros, proconfig as opcoes, prosrc as codigo
       from pg_proc
      where pronamespace = 'public'::regnamespace
   ),
@@ -56,6 +56,11 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       (select definicao ~ 'preco_centavos IS NULL\)? AND \(?p\.quantidade > 0' from painel)),
     ('0015_foto_do_anuncio.sql',
       exists (select from colunas where nome = 'anuncios.foto_url')
-      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and 'p_foto_url' = any (parametros)))
+      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and 'p_foto_url' = any (parametros))),
+    ('0016_base_sincronizacao.sql',
+      to_regclass('public.sincronizacao_conta') is not null
+      and exists (select from colunas where nome = 'anuncios.criado_em')
+      and (select count(*) = 3 from funcoes
+            where nome in ('registrar_venda_manual', 'juntar_pecas', 'salvar_peca') and codigo ~ 'agendar_pausas'))
   ) as conferencia (migration, aplicada)
  order by migration;

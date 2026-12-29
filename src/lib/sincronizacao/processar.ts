@@ -1,0 +1,69 @@
+import { ErroMercadoLivre } from "@/lib/mercado-livre/oauth";
+import { createClienteSincronizacao, type ClienteSincronizacao } from "@/lib/supabase/sincronizacao";
+import { sincronizacaoLiberada } from "./opcoes";
+import { processarPausas } from "./pausas";
+import { processarVendas } from "./vendas";
+
+// A rota tem 60 segundos. A folga é para a etapa em curso terminar.
+const TEMPO_MS = 40_000;
+
+/**
+ * Uma etapa da sincronização de uma conta. Depois de `prazo`, não começa trabalho novo: a próxima
+ * execução continua.
+ */
+export type Etapa = (
+  supabase: ClienteSincronizacao,
+  conta: { conta_id: string; user_id: string },
+  prazo: number,
+) => Promise<void>;
+
+function codigoDoErro(erro: unknown): string {
+  if (erro instanceof ErroMercadoLivre) return erro.codigo;
+  return erro instanceof Error ? erro.name : "desconhecido";
+}
+
+/**
+ * Sincroniza as contas que ligaram alguma opção, ou só a de `userId`. O erro de uma conta não para
+ * as outras. As vendas vêm antes: são elas que zeram o estoque e pedem as pausas.
+ */
+export async function processarSincronizacao({ userId }: { userId?: string } = {}) {
+  const resultado = { contas: 0, adiadas: 0, falhas: 0 };
+  const vendas = sincronizacaoLiberada("vendas");
+  const pausa = sincronizacaoLiberada("pausa");
+  if (!vendas && !pausa) return resultado;
+
+  const prazo = Date.now() + TEMPO_MS;
+  const supabase = createClienteSincronizacao();
+  const ligadas = [vendas && "vendas_ativas.is.true", pausa && "pausa_ativa.is.true"].filter(Boolean);
+  let consulta = supabase
+    .from("sincronizacao_conta")
+    .select("conta_id, user_id, vendas_ativas, pausa_ativa")
+    .or(ligadas.join(","))
+    // Quem espera há mais tempo vai primeiro: o que não couber no prazo não fica sempre para trás.
+    .order("vendas_conferidas_em", { ascending: true, nullsFirst: true });
+  if (userId) consulta = consulta.eq("user_id", userId);
+
+  const { data: contas, error } = await consulta;
+  if (error) throw new Error(`sincronizacao_conta: ${error.code}`);
+
+  for (const conta of contas) {
+    if (Date.now() >= prazo) {
+      resultado.adiadas += 1;
+      continue;
+    }
+    resultado.contas += 1;
+
+    const etapas: [string, Etapa][] = [];
+    if (vendas && conta.vendas_ativas) etapas.push(["vendas", processarVendas]);
+    if (pausa && conta.pausa_ativa) etapas.push(["pausas", processarPausas]);
+    for (const [nome, etapa] of etapas) {
+      try {
+        await etapa(supabase, conta, prazo);
+      } catch (erro) {
+        resultado.falhas += 1;
+        console.error(`Sincronização: ${nome} da conta ${conta.conta_id} falhou (${codigoDoErro(erro)}).`);
+      }
+    }
+  }
+  return resultado;
+}

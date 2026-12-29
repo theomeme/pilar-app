@@ -27,7 +27,8 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 
 - Next.js (App Router) + TypeScript + Tailwind v4, alias `@/*` para `src/*`.
 - Supabase: Postgres + login por link no e-mail (`@supabase/ssr`).
-- Próximas etapas: Inngest (fila de sincronização), Vercel (deploy), Resend (alertas por e-mail).
+- Sincronização: fila no próprio Postgres e agendamento pelo Supabase Cron ([como ligar](README.md#sincronização-automática)).
+- Próximas etapas: Vercel (deploy), Resend (alertas por e-mail).
 
 ## Convenções
 
@@ -51,7 +52,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - `pedidos` registra vendas; `eventos_sync` é o log de cada ação de sincronização (pausar, alertar, reenviar).
 - View `valor_estoque`: preço de venda × quantidade. Peças em estoque sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`. Peças com estoque e anúncio, mas nenhum ativo, também ficam de fora e são contadas em `pecas_pausadas`.
 
-Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada.
+Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada. Função SQL que zera o estoque chama `agendar_pausas`, para a regra não variar conforme o caminho da venda.
 
 ## Integrações (planejadas)
 
