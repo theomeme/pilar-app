@@ -7,6 +7,7 @@ import { ExcluirPeca } from "@/components/excluir-peca";
 import { SeloEstoque } from "@/components/lista-pecas";
 import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
+import { VendaMercadoLivre } from "@/components/venda-mercado-livre";
 import { centavosParaCampo } from "@/lib/dinheiro";
 import { fotoDaPeca } from "@/lib/pecas";
 import { createClient } from "@/lib/supabase/server";
@@ -42,11 +43,17 @@ export default async function PecaPage({
   if (!peca) notFound();
 
   const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
-  const importada = peca.anuncios?.some((anuncio) => anuncio.canal === "mercado_livre");
-  const ultimaVenda = enjoei && peca.quantidade === 0
-    ? await supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
-      .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
-    : null;
+  const importados = (peca.anuncios ?? []).filter((anuncio) => anuncio.canal === "mercado_livre").map(({ id }) => id);
+  const [ultimaVenda, vendaMercadoLivre] = await Promise.all([
+    enjoei && peca.quantidade === 0
+      ? supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
+        .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
+      : null,
+    importados.length > 0
+      ? supabase.from("pedidos").select("quantidade, vendido_em, cancelado_em").in("anuncio_id", importados)
+        .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
+      : null,
+  ]);
 
   return (
     <>
@@ -81,6 +88,9 @@ export default async function PecaPage({
         />
         <aside className="grid min-w-0 gap-6">
           <AnunciosVinculados anuncios={peca.anuncios} />
+          {vendaMercadoLivre && (
+            <VendaMercadoLivre venda={vendaMercadoLivre.data} erro={Boolean(vendaMercadoLivre.error)} />
+          )}
           {enjoei && (
             <VendaEnjoei
               action={venderNoEnjoei.bind(null, peca.id)}
@@ -93,7 +103,7 @@ export default async function PecaPage({
               erroVenda={Boolean(ultimaVenda?.error)}
             />
           )}
-          {importada && (
+          {importados.length > 0 && (
             <section className={cartao} aria-labelledby="juntar-titulo">
               <h2 id="juntar-titulo" className={subtitulo}>Peça repetida?</h2>
               <p className={`mt-2 ${textoSuave}`}>

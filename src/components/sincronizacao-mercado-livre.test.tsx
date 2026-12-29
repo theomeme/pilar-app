@@ -52,11 +52,62 @@ describe("SincronizacaoMercadoLivre", () => {
   });
 
   it("mostra o resultado de Sincronizar agora", async () => {
-    const sincronizar = vi.fn(async () => ({ ok: "Sincronização concluída." }));
-    render(<SincronizacaoMercadoLivre opcoes={[...DUAS]} configurar={vi.fn()} sincronizar={sincronizar} />);
+    const testes = {
+      sincronizarAgora: vi.fn(async () => ({ ok: "Sincronização concluída." })),
+      simularVenda: vi.fn(async () => ({ erro: "Nada mudou." })),
+    };
+    render(<SincronizacaoMercadoLivre opcoes={[...DUAS]} configurar={vi.fn()} testes={testes} />);
 
     await clicar(screen.getByRole("button", { name: "Sincronizar agora" }));
+    await clicar(screen.getByRole("button", { name: "Simular venda no Mercado Livre" }));
 
     expect(screen.getByText("Sincronização concluída.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Nada mudou.")).toHaveAttribute("role", "alert");
+    expect(testes.simularVenda).toHaveBeenCalledOnce();
+  });
+
+  it("não simula venda se a baixa automática não está liberada", () => {
+    const testes = { sincronizarAgora: vi.fn(), simularVenda: vi.fn() };
+    render(<SincronizacaoMercadoLivre opcoes={[DUAS[1]]} configurar={vi.fn()} testes={testes} />);
+
+    expect(screen.queryByRole("button", { name: "Simular venda no Mercado Livre" })).not.toBeInTheDocument();
+  });
+
+  describe("conferência das vendas", () => {
+    const mostrar = (ligada: boolean, situacao: { vendasConferidasEm?: string; ultimoErro?: string } = {}) =>
+      render(<SincronizacaoMercadoLivre opcoes={[{ opcao: "vendas", ligada }]} configurar={vi.fn()} {...situacao} />);
+
+    it("antes de ligar, avisa que as vendas desde a importação também contam", () => {
+      mostrar(false, { vendasConferidasEm: "29/12/2026, 12:20", ultimoErro: "temporario" });
+
+      expect(screen.getByText(/as vendas feitas depois da importação também contam/)).toBeInTheDocument();
+      expect(screen.queryByText(/conferidas até/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("depois de ligar, diz até quando as vendas foram conferidas", () => {
+      const { unmount } = mostrar(true);
+      expect(screen.getByText("A primeira conferência leva alguns minutos.")).toBeInTheDocument();
+      unmount();
+
+      mostrar(true, { vendasConferidasEm: "29/12/2026, 12:20" });
+      expect(screen.getByText("Vendas conferidas até 29/12/2026, 12:20.")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["sem_permissao", /Reconecte a conta/],
+      ["reconectar", /Reconecte a conta/],
+      ["temporario", /tenta de novo/],
+      ["banco_57014", /tenta de novo/],
+    ])("com o erro %s, diz o que acontece, sem esconder a última conferência", (ultimoErro, texto) => {
+      const { unmount } = mostrar(true, { ultimoErro, vendasConferidasEm: "29/12/2026, 12:20" });
+      expect(screen.getByRole("alert")).toHaveTextContent(texto);
+      expect(screen.getByText("Vendas conferidas até 29/12/2026, 12:20.")).toBeInTheDocument();
+      unmount();
+
+      mostrar(true, { ultimoErro });
+      expect(screen.queryByText(/primeira conferência/)).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configurarSincronizacao, sincronizarAgora } from "./actions";
+import { configurarSincronizacao, simularVenda, sincronizarAgora } from "./actions";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn((url: string) => {
@@ -8,11 +8,13 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   createClient: vi.fn(),
   processarSincronizacao: vi.fn(),
+  processarPedido: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/sincronizacao/processar", () => ({ processarSincronizacao: mocks.processarSincronizacao }));
+vi.mock("@/lib/sincronizacao/vendas", () => ({ processarPedido: mocks.processarPedido }));
 
 const rpc = vi.fn();
 
@@ -25,6 +27,7 @@ describe("sincronização em Canais", () => {
     vi.clearAllMocks();
     rpc.mockResolvedValue({ error: null });
     mocks.processarSincronizacao.mockResolvedValue({ contas: 1, adiadas: 0, falhas: 0 });
+    mocks.processarPedido.mockResolvedValue({ vendas: 1, falhas: 0 });
     vi.stubEnv("ML_MOCK", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     entrar({ id: "user-1" });
@@ -36,8 +39,10 @@ describe("sincronização em Canais", () => {
 
     await expect(configurarSincronizacao("vendas", true)).rejects.toThrow("REDIRECT:/login");
     await expect(sincronizarAgora()).rejects.toThrow("REDIRECT:/login");
+    await expect(simularVenda()).rejects.toThrow("REDIRECT:/login");
     expect(rpc).not.toHaveBeenCalled();
     expect(mocks.processarSincronizacao).not.toHaveBeenCalled();
+    expect(mocks.processarPedido).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -75,7 +80,9 @@ describe("sincronização em Canais", () => {
       vi.stubEnv("VERCEL_ENV", ambiente);
 
       await expect(sincronizarAgora()).resolves.toHaveProperty("erro");
+      await expect(simularVenda()).resolves.toHaveProperty("erro");
       expect(mocks.processarSincronizacao).not.toHaveBeenCalled();
+      expect(mocks.processarPedido).not.toHaveBeenCalled();
     });
 
     it("avisa quando a conta falhou ou a rotina nem começou", async () => {
@@ -85,6 +92,35 @@ describe("sincronização em Canais", () => {
       await expect(sincronizarAgora()).resolves.toEqual(erro);
       mocks.processarSincronizacao.mockRejectedValueOnce(new Error("SUPABASE_SYNC_KEY não é uma chave secreta"));
       await expect(sincronizarAgora()).resolves.toEqual(erro);
+    });
+  });
+
+  describe("simular venda", () => {
+    it("cada clique é um pedido novo, vendido agora, na conta de quem clicou", async () => {
+      const antes = Date.now();
+      await expect(simularVenda()).resolves.toEqual({ ok: "Venda simulada." });
+
+      const [pedido, de] = mocks.processarPedido.mock.calls[0];
+      expect(Number(pedido)).toBeGreaterThanOrEqual(antes);
+      expect(de).toEqual({ userId: "user-1" });
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
+    });
+
+    it("explica quando nada mudou, em vez de dizer que vendeu", async () => {
+      mocks.processarPedido.mockResolvedValue({ vendas: 0, falhas: 0 });
+
+      await expect(simularVenda()).resolves.toEqual({
+        erro: "Nada mudou. Importe os anúncios e ligue a baixa automática antes.",
+      });
+    });
+
+    it("avisa quando o pedido falhou ou a rotina nem começou", async () => {
+      const erro = { erro: "Não foi possível simular a venda. Tente de novo." };
+
+      mocks.processarPedido.mockResolvedValueOnce({ vendas: 0, falhas: 1 });
+      await expect(simularVenda()).resolves.toEqual(erro);
+      mocks.processarPedido.mockRejectedValueOnce(new Error("SUPABASE_SYNC_KEY não é uma chave secreta"));
+      await expect(simularVenda()).resolves.toEqual(erro);
     });
   });
 });

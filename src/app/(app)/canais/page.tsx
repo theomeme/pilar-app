@@ -11,7 +11,7 @@ import { modoSimulado } from "@/lib/mercado-livre/oauth";
 import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { createClient } from "@/lib/supabase/server";
 import { desconectarMercadoLivre, importarAnuncios } from "../painel/actions";
-import { configurarSincronizacao, sincronizarAgora } from "./actions";
+import { configurarSincronizacao, simularVenda, sincronizarAgora } from "./actions";
 
 export const metadata = { title: "Canais de venda · Pilar" };
 
@@ -48,9 +48,15 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
       .eq("conta_id", conta.id).order("atualizado_em", { ascending: false }).limit(1).maybeSingle(),
     // Sem linha, o vendedor nunca ligou nada.
     liberadas.length > 0
-      ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa").eq("conta_id", conta.id).maybeSingle()
+      ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa, vendas_conferidas_em, ultimo_erro")
+        .eq("conta_id", conta.id).maybeSingle()
       : null,
   ]) : [null, null, null, null];
+  const situacao = sincronizacao?.data;
+  const opcoes = liberadas.map((opcao) => ({
+    opcao,
+    ligada: Boolean(opcao === "vendas" ? situacao?.vendas_ativas : situacao?.pausa_ativa),
+  }));
 
   return (
     <>
@@ -114,12 +120,11 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                 </p>
               ) : sincronizacao && (
                 <SincronizacaoMercadoLivre
-                  opcoes={liberadas.map((opcao) => ({
-                    opcao,
-                    ligada: Boolean(opcao === "vendas" ? sincronizacao.data?.vendas_ativas : sincronizacao.data?.pausa_ativa),
-                  }))}
+                  opcoes={opcoes}
+                  vendasConferidasEm={situacao?.vendas_conferidas_em && dataAtualizacao.format(new Date(situacao.vendas_conferidas_em))}
+                  ultimoErro={situacao?.ultimo_erro}
                   configurar={configurarSincronizacao}
-                  sincronizar={modoSimulado() ? sincronizarAgora : undefined}
+                  testes={modoSimulado() ? { sincronizarAgora, simularVenda } : undefined}
                 />
               )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -131,7 +136,10 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                   {conectada && (
                     <a href="/api/integracoes/mercadolivre/conectar" className={`${linkAcao} min-h-10`}>Reconectar conta</a>
                   )}
-                  <DesconectarMercadoLivre action={desconectarMercadoLivre} />
+                  <DesconectarMercadoLivre
+                    action={desconectarMercadoLivre}
+                    sincronizando={opcoes.some(({ ligada }) => ligada)}
+                  />
                 </div>
               </div>
             </>

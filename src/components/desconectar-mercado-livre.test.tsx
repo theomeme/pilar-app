@@ -5,7 +5,7 @@ import { DesconectarMercadoLivre } from "./desconectar-mercado-livre";
 describe("DesconectarMercadoLivre", () => {
   it("não desconecta ao clicar em Desconectar: pede confirmação e foca Cancelar", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
-    render(<DesconectarMercadoLivre action={action} />);
+    render(<DesconectarMercadoLivre action={action} sincronizando={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
 
@@ -20,7 +20,7 @@ describe("DesconectarMercadoLivre", () => {
 
   it("cancela e mantém a conta, devolvendo o foco ao botão Desconectar", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
-    render(<DesconectarMercadoLivre action={action} />);
+    render(<DesconectarMercadoLivre action={action} sincronizando={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -32,7 +32,7 @@ describe("DesconectarMercadoLivre", () => {
 
   it("fecha a confirmação com Escape, sem desconectar", () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
-    render(<DesconectarMercadoLivre action={action} />);
+    render(<DesconectarMercadoLivre action={action} sincronizando={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     fireEvent.keyDown(document, { key: "Escape" });
@@ -43,12 +43,20 @@ describe("DesconectarMercadoLivre", () => {
 
   it("só chama a action depois de confirmar no diálogo", async () => {
     const action = vi.fn(async () => ({ ok: "Mercado Livre desconectado." }));
-    render(<DesconectarMercadoLivre action={action} />);
+    render(<DesconectarMercadoLivre action={action} sincronizando={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
     const dialogo = screen.getByRole("dialog", { name: "Desconectar o Mercado Livre?" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Desconectar" }));
 
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("com a sincronização ligada, avisa que ela para", () => {
+    render(<DesconectarMercadoLivre action={vi.fn()} sincronizando />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("mas a sincronização automática para.");
   });
 });

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { modoSimulado } from "@/lib/mercado-livre/oauth";
 import type { OpcaoSincronizacao } from "@/lib/sincronizacao/opcoes";
 import { processarSincronizacao } from "@/lib/sincronizacao/processar";
+import { processarPedido } from "@/lib/sincronizacao/vendas";
 import { createClient } from "@/lib/supabase/server";
 import type { EstadoCanal } from "../painel/actions";
 
@@ -45,4 +46,22 @@ export async function sincronizarAgora(): Promise<EstadoCanal> {
 
   revalidatePath("/", "layout");
   return { ok: "Sincronização concluída." };
+}
+
+/** Só no Mercado Livre simulado: uma jaqueta do MLB1001, vendida e paga agora. */
+export async function simularVenda(): Promise<EstadoCanal> {
+  const { user } = await vendedorLogado();
+  const erro = "Não foi possível simular a venda. Tente de novo.";
+  if (!modoSimulado()) return { erro };
+
+  try {
+    const { vendas, falhas } = await processarPedido(String(Date.now()), { userId: user.id });
+    if (falhas > 0) return { erro };
+    if (vendas === 0) return { erro: "Nada mudou. Importe os anúncios e ligue a baixa automática antes." };
+  } catch {
+    return { erro };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: "Venda simulada." };
 }

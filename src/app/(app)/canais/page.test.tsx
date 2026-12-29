@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { randomBytes } from "node:crypto";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +18,7 @@ vi.mock("../painel/actions", () => ({
 }));
 vi.mock("./actions", () => ({
   configurarSincronizacao: vi.fn(async () => undefined),
+  simularVenda: vi.fn(async () => undefined),
   sincronizarAgora: vi.fn(async () => undefined),
 }));
 
@@ -162,6 +163,32 @@ describe("Canais de venda", () => {
       expect(opcoes()).toEqual(["Baixa automática"]);
       expect(canal("Mercado Livre").getByText("Desligada")).toBeInTheDocument();
       expect(canal("Mercado Livre").queryByRole("button", { name: "Sincronizar agora" })).not.toBeInTheDocument();
+      expect(canal("Mercado Livre").queryByRole("button", { name: /Simular/ })).not.toBeInTheDocument();
+    });
+
+    it("mostra até quando as vendas foram conferidas, no horário de São Paulo, e o erro da última vez", async () => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      createClient.mockResolvedValue(clienteCanais({
+        sincronizacao: {
+          data: { vendas_ativas: true, pausa_ativa: false, vendas_conferidas_em: "2026-12-29T15:20:00Z", ultimo_erro: "sem_permissao" },
+          error: null,
+        },
+      }));
+      await renderCanais();
+
+      expect(canal("Mercado Livre").getByText("Vendas conferidas até 29/12/2026, 12:20.")).toBeInTheDocument();
+      expect(canal("Mercado Livre").getByRole("alert")).toHaveTextContent("Reconecte a conta");
+    });
+
+    it.each([true, false])("ao desconectar, só diz que a sincronização para se ela está ligada (%s)", async (vendas_ativas) => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      createClient.mockResolvedValue(clienteCanais({ sincronizacao: { data: { vendas_ativas, pausa_ativa: false }, error: null } }));
+      await renderCanais();
+
+      fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
+
+      const texto = screen.getByRole("dialog").textContent;
+      expect(texto?.includes("a sincronização automática para")).toBe(vendas_ativas);
     });
 
     it("mostra o que o vendedor ligou, e o botão de teste no modo simulado", async () => {
@@ -173,6 +200,7 @@ describe("Canais de venda", () => {
       expect(opcoes()).toEqual(["Baixa automática", "Pausa automática"]);
       expect(canal("Mercado Livre").getAllByRole("status").map((selo) => selo.textContent)).toEqual(["Desligada", "Ligada"]);
       expect(canal("Mercado Livre").getByRole("button", { name: "Sincronizar agora" })).toBeInTheDocument();
+      expect(canal("Mercado Livre").getByRole("button", { name: "Simular venda no Mercado Livre" })).toBeInTheDocument();
     });
 
     it("se a consulta falha, avisa em vez de dizer que está desligada", async () => {

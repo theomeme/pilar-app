@@ -9,16 +9,17 @@ import { Menu } from "@/components/menu";
 import { MenuDoTopo } from "@/components/menu-do-topo";
 import { NomeDaLoja } from "@/components/nome-da-loja";
 import { Notificacoes } from "@/components/notificacoes";
+import { buscarAvisosDeVenda } from "@/lib/avisos-venda";
 import { identificacao, nomeDaLoja } from "@/lib/loja";
 import { buscarPausasPendentes } from "@/lib/pausas";
 import { createClient } from "@/lib/supabase/server";
-import { confirmarPausa, salvarNomeDaLoja } from "./actions";
+import { confirmarAvisoDeVenda, confirmarPausa, salvarNomeDaLoja } from "./actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const pausas = await buscarPausasPendentes(supabase);
+  const [vendas, pausas] = await Promise.all([buscarAvisosDeVenda(supabase), buscarPausasPendentes(supabase)]);
 
   const { nome, iniciais } = identificacao(user);
   const tema = lerTema((await cookies()).get(COOKIE_TEMA)?.value);
@@ -32,7 +33,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <Menu />
           <div className="ml-auto flex h-full items-center gap-3 md:gap-5">
-            <Notificacoes pausas={pausas} confirmarPausa={confirmarPausa} />
+            <Notificacoes
+              vendas={vendas}
+              pausas={pausas}
+              confirmarVenda={confirmarAvisoDeVenda}
+              confirmarPausa={confirmarPausa}
+            />
             <span aria-hidden="true" className="hidden h-8 border-l border-borda md:block" />
             <MenuDoTopo className="relative">
               <summary className="flex min-h-11 max-w-56 items-center gap-2.5 text-sm font-bold" aria-label="Minha conta">
