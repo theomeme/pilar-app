@@ -43,10 +43,12 @@ set -a; . "$ESTADO/supabase.env"; set +a
 [ -d node_modules ] || npm ci
 
 # Variáveis do processo têm prioridade sobre o .env.local do vendedor, que fica intacto.
+# SUPABASE_SECRET_KEY vazio impede que uma chave do .env.local entre na verificação local.
 NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
 NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
 NEXT_PUBLIC_SITE_URL="http://localhost:$PORTA" \
 LOGIN_COM_CODIGO=1 \
+SUPABASE_SECRET_KEY= \
 NEXT_TELEMETRY_DISABLED=1 \
   setsid npx next dev -p "$PORTA" >"$ESTADO/next.log" 2>&1 < /dev/null &
 echo $! >"$ESTADO/next.pid"
