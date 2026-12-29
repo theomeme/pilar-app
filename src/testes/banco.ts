@@ -17,23 +17,31 @@ export async function subirBanco({ permissaoAutomatica = true, migrations = MIGR
   await db.exec(`
     create role anon nologin;
     create role authenticated nologin;
+    create role service_role nologin bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
-    grant usage on schema auth, public to anon, authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated;
-    alter default privileges in schema public grant all on functions to anon, authenticated;
+    grant usage on schema auth, public to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
   if (!permissaoAutomatica) {
     await db.exec(`alter default privileges in schema public
-      revoke select, insert, update, delete on tables from anon, authenticated`);
+      revoke select, insert, update, delete on tables from anon, authenticated, service_role`);
   }
   const aplicar = async (migration: string) => {
     await db.exec(readFileSync(resolve(pasta, migration), "utf8"));
   };
   for (const migration of migrations) await aplicar(migration);
+
+  const comoPapel = <Linha>(papel: string, vendedor: string | null, sql: string, params: unknown[]) =>
+    db.transaction(async (tx) => {
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [vendedor ?? ""]);
+      await tx.exec(`set local role ${papel}`);
+      return (await tx.query<Linha>(sql, params)).rows;
+    });
 
   return {
     aplicar,
@@ -47,13 +55,11 @@ export async function subirBanco({ permissaoAutomatica = true, migrations = MIGR
       return id;
     },
     /** Consulta com o papel e a RLS do vendedor, ou de visitante quando ele é null. */
-    async como<Linha>(vendedor: string | null, sql: string, params: unknown[] = []) {
-      return db.transaction(async (tx) => {
-        await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [vendedor ?? ""]);
-        await tx.exec(`set local role ${vendedor ? "authenticated" : "anon"}`);
-        return (await tx.query<Linha>(sql, params)).rows;
-      });
-    },
+    como: <Linha>(vendedor: string | null, sql: string, params: unknown[] = []) =>
+      comoPapel<Linha>(vendedor ? "authenticated" : "anon", vendedor, sql, params),
+    /** Consulta com a chave da rotina do servidor: ignora a RLS e não tem vendedor logado. */
+    comoServidor: <Linha>(sql: string, params: unknown[] = []) =>
+      comoPapel<Linha>("service_role", null, sql, params),
     fechar: () => db.close(),
   };
 }

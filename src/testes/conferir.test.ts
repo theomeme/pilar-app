@@ -32,3 +32,9 @@ it("acusa o que a 0005 desfaz quando alguém a roda de novo", async () => {
 
   expect((await faltando()).map((migration) => migration.slice(0, 4))).toEqual(["0009", "0010", "0011", "0014"]);
 });
+
+it("acusa a função antiga que volta quando alguém roda a 0013 de novo", async () => {
+  await banco.aplicar("0013_salvar_peca.sql");
+
+  expect(await faltando()).toContain("0016_base_sincronizacao.sql");
+});
