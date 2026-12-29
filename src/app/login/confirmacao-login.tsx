@@ -13,6 +13,7 @@ export function ConfirmacaoLogin({
   email,
   enviadoEm,
   segundosIniciais,
+  comCodigo = false,
   entrar,
   reenviar,
   usarOutroEmail,
@@ -20,6 +21,7 @@ export function ConfirmacaoLogin({
   email: string;
   enviadoEm: number;
   segundosIniciais: number;
+  comCodigo?: boolean;
   entrar: (estado: EstadoCodigo, formData: FormData) => Promise<EstadoCodigo>;
   reenviar: (formData: FormData) => Promise<void>;
   usarOutroEmail: () => Promise<void>;
@@ -46,10 +48,12 @@ export function ConfirmacaoLogin({
   return (
     <div className="mt-4 flex flex-col gap-3">
       <p role="status" className="mb-5 break-words text-suave">
-        {mensagemLinkEnviado(email)}
+        {mensagemLinkEnviado(email, comCodigo)}
       </p>
-      {/* A chave descarta o código e o erro antigos quando sai um e-mail novo. */}
-      <FormCodigo key={enviadoEm} entrar={entrar} email={email} enviadoEm={enviadoEm} />
+      {comCodigo ? (
+        // A chave descarta o código e o erro antigos quando sai um e-mail novo.
+        <FormCodigo key={enviadoEm} entrar={entrar} email={email} enviadoEm={enviadoEm} />
+      ) : null}
       <form action={reenviar} className="flex flex-col gap-3">
         <input type="hidden" name="email" value={email} />
         {podeReenviar ? (

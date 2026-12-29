@@ -78,6 +78,7 @@ describe("ConfirmacaoLogin", () => {
       <ConfirmacaoLogin
         email="vendedor@pilar.test"
         enviadoEm={enviadoEm}
+        comCodigo
         entrar={entrar}
         segundosIniciais={0}
         reenviar={vi.fn(async () => undefined)}
@@ -128,5 +129,32 @@ describe("ConfirmacaoLogin", () => {
 
     expect(await avisarConfirmacao()).toBe(false);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("sem código, esconde o campo e ainda deixa reenviar o link", async () => {
+    const reenviar = vi.fn(async () => undefined);
+    render(
+      <ConfirmacaoLogin
+        email="vendedor@pilar.test"
+        enviadoEm={1}
+        comCodigo={false}
+        entrar={vi.fn(async () => undefined)}
+        segundosIniciais={0}
+        reenviar={reenviar}
+        usarOutroEmail={vi.fn(async () => undefined)}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "Enviamos um link de acesso para vendedor@pilar.test. Abra o link neste mesmo navegador.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Código")).not.toBeInTheDocument();
+
+    const botao = screen.getByRole("button", { name: "Reenviar link" });
+    expect(botao).toBeEnabled();
+    fireEvent.click(botao);
+    await vi.waitFor(() => expect(reenviar).toHaveBeenCalledTimes(1));
   });
 });

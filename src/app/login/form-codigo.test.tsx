@@ -22,6 +22,7 @@ describe("FormCodigo", () => {
     expect(screen.getByLabelText("E-mail")).toHaveValue("vendedor@pilar.test");
     expect(screen.getByLabelText("Código")).toHaveValue("111111");
     expect(screen.getByLabelText("Código")).toBeInvalid();
+    expect(screen.getByText("O código funciona em qualquer navegador ou aparelho.")).toBeInTheDocument();
   });
 
   it("envia o e-mail e a hora do pedido já conhecidos", async () => {

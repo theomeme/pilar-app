@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { limparConfirmacao } from "@/lib/confirmacao-login";
 import { classificarErroCallback, temVerificadorPkce } from "@/lib/login";
-import { createClient } from "@/lib/supabase/server";
+import { createClienteLogin } from "@/lib/supabase/server";
 
 function voltarAoLogin(origin: string, falha: "navegador" | "link") {
   return NextResponse.redirect(`${origin}/login?erro=${falha}`);
@@ -26,8 +26,8 @@ export async function GET(request: NextRequest) {
 
   if (!verificador) return voltarAoLogin(origin, "navegador");
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const supabase = await createClienteLogin();
+  const { error } = await supabase.exchangeCodeForSession(code);
   if (!error) {
     await limparConfirmacao();
     return NextResponse.redirect(`${origin}/acesso-confirmado`);
