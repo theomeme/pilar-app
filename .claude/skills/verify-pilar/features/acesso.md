@@ -1,10 +1,10 @@
 # Acesso
 
-O vendedor informa o e-mail e recebe um link e um código. Se ele abre o link no mesmo navegador, a aba em que fez o pedido entra no Painel sozinha, e a aba aberta pelo e-mail avisa que pode ser fechada. Se a aba do pedido não existe mais, a aba do e-mail vai para o Painel. O código funciona em qualquer navegador ou aparelho e leva ao Painel a aba em que foi digitado. Sem sessão, qualquer rota do app leva para o login. O botão Sair encerra a sessão.
+O vendedor informa o e-mail e recebe um link e, com `LOGIN_COM_CODIGO=1`, também um código. Se ele abre o link no mesmo navegador, a aba em que fez o pedido entra no Painel sozinha, e a aba aberta pelo e-mail avisa que pode ser fechada. Se a aba do pedido não existe mais, a aba do e-mail vai para o Painel. O código funciona em qualquer navegador ou aparelho e leva ao Painel a aba em que foi digitado. Sem sessão, qualquer rota do app leva para o login. O botão Sair encerra a sessão. A verificação local sobe com `LOGIN_COM_CODIGO=1`. Sem essa variável, a tela não oferece código, a confirmação pede para abrir o link neste mesmo navegador e o reenvio continua disponível.
 
 ## Sub-features
 
-- `acesso-link` pede o link na tela de login e mostra a confirmação de envio.
+- `acesso-link` pede o link na tela de login e mostra a confirmação de envio. Com o código desligado, o reenvio continua na confirmação.
 - `acesso-callback` abre o link do e-mail, passa por `/acesso-confirmado` e chega em `/painel` com sessão.
 - `acesso-duas-abas` leva a aba do pedido para `/painel` e mostra "Você entrou no Pilar" na aba do e-mail.
 - `acesso-codigo` entra com o código, na confirmação ou em `/login?codigo=1` em outro navegador.
@@ -25,7 +25,7 @@ Pré-condições:
 
 - `doctor.sh` todo `ok`; contexto de navegador novo (sem cookies).
 
-- **Pedir o link.** `pagina.goto(APP_URL + "/login")`, `getByLabel("E-mail").fill(email)`, clicar em `getByRole("button", { name: "Receber link de acesso" })`. Aparece "Enviamos um link de acesso para {e-mail}. Abra o link neste mesmo navegador ou digite o código." e a URL termina em `/login?enviado=1`.
+- **Pedir o link.** `pagina.goto(APP_URL + "/login")`, `getByLabel("E-mail").fill(email)`, clicar em `getByRole("button", { name: "Receber link de acesso" })`. Com `LOGIN_COM_CODIGO=1`, aparece "Enviamos um link de acesso para {e-mail}. Abra o link neste mesmo navegador ou digite o código." Sem a variável, o texto é "Enviamos um link de acesso para {e-mail}. Abra o link neste mesmo navegador.", o campo de código e o link "Já tenho um código" somem, e o botão de reenvio continua na confirmação. A URL termina em `/login?enviado=1`.
 - **Abrir o link.** `entrar(pagina, env, email)` faz os dois passos e abre o link do Mailpit na mesma aba. Como a aba do pedido deixa de existir, `/acesso-confirmado` espera 500 ms e a URL final é `/painel`. O menu mostra `Sair`.
 - **Duas abas.** Peça o link em `pagina` e abra o link do Mailpit em `const abaDoEmail = await pagina.context().newPage()`. `pagina` vai sozinha para `/painel`. `abaDoEmail` fica em `/acesso-confirmado` com o título "Você entrou no Pilar", o texto "Sua conta já está aberta na aba em que você pediu o link. Pode fechar esta." e o link `Abrir o painel aqui`.
 - **Entrar com o código.** Leia os 6 dígitos no e-mail do Mailpit. Num contexto novo, abra `/login`, clique em `Já tenho um código`, preencha `getByLabel("E-mail")` e `getByLabel("Código")` e clique em `Entrar`. A URL final é `/painel`. No contexto que pediu, só o código é necessário. Código errado mostra "Código errado. Confira o código do e-mail mais recente." e continua na tela; em outro contexto, "Código errado ou vencido. Confira o e-mail mais recente ou peça outro."

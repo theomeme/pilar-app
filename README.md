@@ -42,6 +42,7 @@ Controle de estoque para quem vende peças únicas em mais de um canal.<br>
         <li><a href="#pré-requisitos">Pré-requisitos</a></li>
         <li><a href="#instalação">Instalação</a></li>
         <li><a href="#variáveis-de-ambiente">Variáveis de ambiente</a></li>
+        <li><a href="#e-mail-de-acesso">E-mail de acesso</a></li>
         <li><a href="#comandos">Comandos</a></li>
       </ul>
     </li>
@@ -199,6 +200,8 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
 | `NEXT_PUBLIC_SUPABASE_URL` | Rodar o app | URL do projeto no Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Rodar o app | Chave **Publishable** do projeto. A antiga `anon` também serve |
 | `NEXT_PUBLIC_SITE_URL` | Rodar o app | Endereço usado no link de acesso. Localmente, `http://localhost:3000` |
+| `LOGIN_COM_CODIGO` | Mostrar o campo de código | `1` liga. Qualquer outro valor, ou a ausência, deixa o login só com o link |
+| `SUPABASE_SECRET_KEY` | Limite de tentativas por IP | Chave secreta `sb_secret_...` só no servidor. Sem ela, o login segue com a chave pública |
 | `ML_TOKEN_KEY` | Mercado Livre real ou simulado | Chave de 32 bytes em base64 que criptografa os tokens. Para gerar:<br>`openssl rand -base64 32` |
 | `ML_MOCK` | Mercado Livre simulado | `1`. Não tem efeito em produção |
 | `ML_CLIENT_ID`, `ML_CLIENT_SECRET` e `ML_REDIRECT_URI` | Mercado Livre real | Credenciais e endereço de retorno do aplicativo criado no Mercado Livre |
@@ -213,6 +216,20 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
 | `npm test` | Roda os testes automatizados com Vitest |
 | `npm run build` | Gera a versão de produção |
 | `npm start` | Serve a versão gerada pelo build |
+
+### E-mail de acesso
+
+O código e o encaminhamento de IP só entram depois desta configuração. Sem `LOGIN_COM_CODIGO=1` e sem `SUPABASE_SECRET_KEY`, o app continua entrando só com o link. Faça primeiro no staging e só depois em produção. As credenciais de SMTP ficam só no Supabase: nenhuma deve ser colada no chat ou no repositório.
+
+1. Provedor de e-mail: Resend, que já está previsto no projeto para os alertas. É preciso um domínio próprio. Use um subdomínio só para o login, como `acesso.seudominio.com.br`, e configure SPF, DKIM e DMARC.
+2. Desligue o rastreamento de cliques e de abertura no provedor. O rastreamento reescreve o link e ele deixa de funcionar.
+3. Crie uma credencial SMTP para cada ambiente, com permissão só de envio.
+4. No Supabase, em Authentication → Emails → SMTP Settings, ative o SMTP próprio. Nome do remetente: `Pilar`.
+5. Em Authentication → Emails, cole [`acesso.html`](supabase/templates/acesso.html) em **Magic link or OTP** e **Confirm sign up**, com o assunto `Seu acesso ao Pilar`.
+6. Em Authentication → Sign In / Providers → Email, mantenha "Confirm email" ligado, código com 6 dígitos e validade de 3600 segundos.
+7. Em Authentication → Rate Limits, deixe 30 e-mails por hora, intervalo mínimo de 60 segundos por usuário e ligue "Enable IP address forwarding". Não aumente os limites de verificação.
+8. No Supabase, crie uma chave secreta dedicada, chamada `login-vercel`. Staging e produção usam chaves diferentes.
+9. Na Vercel, defina `SUPABASE_SECRET_KEY` como variável sensível e `LOGIN_COM_CODIGO=1`, separadamente para Preview e Production, e publique de novo.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 

@@ -21,7 +21,7 @@ $S/iniciar.sh
 
 - Pré-requisitos: Docker rodando, Node 20+, Playwright (veja Gotchas). O Supabase CLI vem por `npx supabase`.
 - Sobe o Supabase local com `npx supabase start` (Postgres, Auth, PostgREST e Mailpit, conforme `supabase/config.jsonc`). Num banco vazio, isso aplica `supabase/migrations/*.sql` em ordem. Não há seed: cada jornada cria o próprio vendedor e as próprias peças.
-- Roda `npm ci` se não houver `node_modules`, depois `next dev -p 3100` com `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SITE_URL=http://localhost:3100` vindos do Supabase local. O `.env.local` do vendedor não é lido para essas chaves nem alterado.
+- Roda `npm ci` se não houver `node_modules`, depois `next dev -p 3100` com `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SITE_URL=http://localhost:3100` vindos do Supabase local, e com `LOGIN_COM_CODIGO=1` para a tela oferecer o código. O `.env.local` do vendedor não é lido para essas chaves nem alterado.
 - Pronto quando imprime `Pilar pronto em http://localhost:3100`. Isso significa que a tela `/login` renderizou com o botão "Receber link de acesso", e não só que a porta respondeu. A primeira compilação leva de 10 a 30 s, e o primeiro `supabase start` baixa as imagens Docker (alguns minutos).
 - O estado da execução fica em `.verify/estado/`: pid, URL, `supabase.env`, `next.log` e `supabase-start.log`.
 - Recusa subir se já houver uma instância de verificação, se a porta 3100 estiver ocupada ou se houver outro `next dev` nesta mesma pasta (os dois disputariam o `.next/`). Para rodar ao lado do `npm run dev` do vendedor, use outro checkout ou worktree.

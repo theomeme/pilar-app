@@ -9,6 +9,7 @@ import {
   COOKIE_EMAIL_LOGIN,
   COOKIE_REENVIO_LOGIN,
   emailDoCookie,
+  loginComCodigo,
   mensagemErroLogin,
   segundosParaReenvio,
 } from "@/lib/login";
@@ -33,6 +34,9 @@ export default async function LoginPage({
   const cookieStore = await cookies();
   const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
   const enviadoEm = Number(cookieStore.get(COOKIE_REENVIO_LOGIN)?.value ?? 0);
+  const comCodigo = loginComCodigo();
+  if (codigo === "1" && !comCodigo) redirect("/login");
+
   const mostrarConfirmacao = enviado === "1" && Boolean(email);
   const mensagemErro = mostrarConfirmacao ? null : mensagemErroLogin(erro);
 
@@ -70,6 +74,7 @@ export default async function LoginPage({
                 email={email}
                 enviadoEm={enviadoEm}
                 segundosIniciais={segundosParaReenvio(enviadoEm)}
+                comCodigo={comCodigo}
                 entrar={entrarComCodigo}
                 reenviar={enviarLink}
                 usarOutroEmail={usarOutroEmail}
@@ -109,7 +114,9 @@ export default async function LoginPage({
                   Use o link para entrar sem senha.
                 </p>
               </form>
-              <Link href="/login?codigo=1" className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
+              {comCodigo ? (
+                <Link href="/login?codigo=1" className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
+              ) : null}
             </>
           )}
         </div>
