@@ -29,7 +29,7 @@ export function DesconectarMercadoLivre({ action, sincronizando }: {
         <Dialogo
           titulo="Desconectar o Mercado Livre?"
           descricao={sincronizando
-            ? "Os anúncios importados continuam no Pilar, mas a sincronização automática para. Dá para conectar de novo depois."
+            ? "Os anúncios importados continuam no Pilar, mas a baixa automática para de funcionar. Dá para conectar de novo depois."
             : "Os anúncios importados continuam no Pilar. Dá para conectar de novo depois."}
           ocupado={enviando}
           fechar={() => setAberto(false)}

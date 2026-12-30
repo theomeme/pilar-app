@@ -45,7 +45,7 @@ describe("buscarAvisosDeVenda", () => {
     ["venda_sem_estoque", 1, 0, /^Faltou 1 unidade no estoque\./],
     ["venda_sem_estoque", 3, 1, /^Faltaram 2 unidades no estoque\./],
     ["venda_cancelada", 3, 1, /Se a peça voltou, acerte o estoque\.$/],
-    ["venda_cancelada", 1, 0, /Ela não tinha mexido no estoque\.$/],
+    ["venda_cancelada", 1, 0, /^A venda foi cancelada e não alterou o estoque\.$/],
   ])("%s de %d, com %d descontadas", async (acao, quantidade, baixada, texto) => {
     const { cliente } = clienteCom({ data: [evento(acao, quantidade, baixada)], count: 1, error: null });
 

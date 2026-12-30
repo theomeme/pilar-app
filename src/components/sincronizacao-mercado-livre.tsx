@@ -74,7 +74,7 @@ function SituacaoDasVendas({ ligada, conferidasEm, erro }: {
       {erro && (
         <p role="alert" className="mt-1 text-sm text-erro">
           {semAcesso
-            ? "O Mercado Livre não liberou as vendas. Reconecte a conta."
+            ? "O Pilar não conseguiu acessar suas vendas. Reconecte a conta do Mercado Livre."
             : "A última conferência falhou. O Pilar tenta de novo em alguns minutos."}
         </p>
       )}

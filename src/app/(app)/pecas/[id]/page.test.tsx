@@ -215,7 +215,7 @@ describe("Ficha da peça", () => {
     it("diz quando a venda foi cancelada", async () => {
       await abrir({ vendaMercadoLivre: { data: { ...venda, cancelado_em: "2026-12-29T12:00:00Z" } } });
 
-      expect(secao()).toHaveTextContent("Foi cancelada no Mercado Livre.");
+      expect(secao()).toHaveTextContent("Última venda: 2 unidades, em 28 de dezembro de 2026 (cancelada).");
     });
 
     it("sem venda, não ocupa espaço na ficha", async () => {

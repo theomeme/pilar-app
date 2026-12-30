@@ -33,7 +33,7 @@ function textoDoAviso({ acao, pedidos: { quantidade, quantidade_baixada } }: Eve
   if (acao === "venda_cancelada") {
     return quantidade_baixada > 0
       ? "A venda foi cancelada. Se a peça voltou, acerte o estoque."
-      : "A venda foi cancelada. Ela não tinha mexido no estoque.";
+      : "A venda foi cancelada e não alterou o estoque.";
   }
   const faltou = quantidade - quantidade_baixada;
   return `${faltou === 1 ? "Faltou" : "Faltaram"} ${unidades(faltou)} no estoque. `

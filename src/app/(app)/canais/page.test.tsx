@@ -177,10 +177,12 @@ describe("Canais de venda", () => {
       await renderCanais();
 
       expect(canal("Mercado Livre").getByText("Vendas conferidas até 29/12/2026, 12:20.")).toBeInTheDocument();
-      expect(canal("Mercado Livre").getByRole("alert")).toHaveTextContent("Reconecte a conta");
+      expect(canal("Mercado Livre").getByRole("alert")).toHaveTextContent(
+        "O Pilar não conseguiu acessar suas vendas. Reconecte a conta do Mercado Livre.",
+      );
     });
 
-    it.each([true, false])("ao desconectar, só diz que a sincronização para se ela está ligada (%s)", async (vendas_ativas) => {
+    it.each([true, false])("ao desconectar, só diz que a baixa automática para se ela está ligada (%s)", async (vendas_ativas) => {
       vi.stubEnv("SYNC_VENDAS", "1");
       createClient.mockResolvedValue(clienteCanais({ sincronizacao: { data: { vendas_ativas, pausa_ativa: false }, error: null } }));
       await renderCanais();
@@ -188,7 +190,7 @@ describe("Canais de venda", () => {
       fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
 
       const texto = screen.getByRole("dialog").textContent;
-      expect(texto?.includes("a sincronização automática para")).toBe(vendas_ativas);
+      expect(texto?.includes("a baixa automática para de funcionar")).toBe(vendas_ativas);
     });
 
     it("mostra o que o vendedor ligou, e o botão de teste no modo simulado", async () => {

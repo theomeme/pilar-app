@@ -57,6 +57,6 @@ describe("DesconectarMercadoLivre", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Desconectar conta" }));
 
-    expect(screen.getByRole("dialog")).toHaveTextContent("mas a sincronização automática para.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("mas a baixa automática para de funcionar.");
   });
 });

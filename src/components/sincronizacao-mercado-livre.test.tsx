@@ -96,10 +96,10 @@ describe("SincronizacaoMercadoLivre", () => {
     });
 
     it.each([
-      ["sem_permissao", /Reconecte a conta/],
-      ["reconectar", /Reconecte a conta/],
-      ["temporario", /tenta de novo/],
-      ["banco_57014", /tenta de novo/],
+      ["sem_permissao", "O Pilar não conseguiu acessar suas vendas. Reconecte a conta do Mercado Livre."],
+      ["reconectar", "O Pilar não conseguiu acessar suas vendas. Reconecte a conta do Mercado Livre."],
+      ["temporario", "A última conferência falhou. O Pilar tenta de novo em alguns minutos."],
+      ["banco_57014", "A última conferência falhou. O Pilar tenta de novo em alguns minutos."],
     ])("com o erro %s, diz o que acontece, sem esconder a última conferência", (ultimoErro, texto) => {
       const { unmount } = mostrar(true, { ultimoErro, vendasConferidasEm: "29/12/2026, 12:20" });
       expect(screen.getByRole("alert")).toHaveTextContent(texto);
