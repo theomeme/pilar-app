@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { guardarVendaSimulada } from "@/lib/mercado-livre/mock";
+import { COOKIE_VENDA_SIMULADA, lerVendaSimulada } from "@/lib/mercado-livre/mock";
 import { modoSimulado } from "@/lib/mercado-livre/oauth";
 import type { OpcaoSincronizacao } from "@/lib/sincronizacao/opcoes";
 import { processarSincronizacao } from "@/lib/sincronizacao/processar";
@@ -21,7 +22,7 @@ async function vendedorLogado() {
 
 export async function configurarSincronizacao(opcao: OpcaoSincronizacao, ligar: boolean): Promise<EstadoCanal> {
   const { supabase } = await vendedorLogado();
-  if (opcao === "vendas" && ligar) return ligarBaixaVendas(false);
+  if (opcao === "vendas" && ligar) return { erro: "Escolha quais vendas descontar." };
 
   const { error } = await supabase.rpc(
     "configurar_sincronizacao",
@@ -50,15 +51,18 @@ export async function sincronizarAgora(): Promise<EstadoCanal> {
   const erro = "Não foi possível sincronizar. Tente de novo.";
   if (!modoSimulado()) return { erro };
 
+  const vendaSimuladaEm = lerVendaSimulada((await cookies()).get(COOKIE_VENDA_SIMULADA)?.value, user.id);
   try {
-    const { falhas } = await processarSincronizacao({ userId: user.id });
+    const { falhas, vendaSimulada } = await processarSincronizacao({ userId: user.id, vendaSimuladaEm });
     if (falhas > 0) return { erro };
+    revalidatePath("/", "layout");
+    if (vendaSimulada === "descontada") return { ok: "Sincronização concluída. A venda anterior foi encontrada e descontada." };
+    if (vendaSimulada === "ignorada") return { ok: "Sincronização concluída. A venda anterior foi encontrada e ignorada." };
+    if (vendaSimulada === "ausente") return { ok: "Sincronização concluída. A venda anterior não foi encontrada." };
+    return { ok: "Sincronização concluída." };
   } catch {
     return { erro };
   }
-
-  revalidatePath("/", "layout");
-  return { ok: "Sincronização concluída." };
 }
 
 /** Só no Mercado Livre simulado: uma jaqueta do MLB1001, vendida e paga agora. */
@@ -81,10 +85,15 @@ export async function simularVenda(): Promise<EstadoCanal> {
 
 /** Só no modo simulado: guarda uma venda de agora para a conferência achar depois de ligar. */
 export async function simularVendaAnterior(): Promise<EstadoCanal> {
-  await vendedorLogado();
+  const { user } = await vendedorLogado();
   if (!modoSimulado()) return { erro: "Não foi possível simular a venda. Tente de novo." };
 
-  guardarVendaSimulada(String(Date.now()));
+  (await cookies()).set(COOKIE_VENDA_SIMULADA, `${user.id}.${Date.now()}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+  });
   revalidatePath("/canais");
   return { ok: "Venda anterior simulada. Ligue a baixa e toque em Sincronizar agora." };
 }

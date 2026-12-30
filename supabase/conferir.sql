@@ -68,7 +68,7 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
             where nome in ('registrar_venda_mercado_livre', 'marcar_venda_cancelada', 'limpar_erro_ao_reconectar'))),
     ('0018_escolha_vendas_baixa.sql',
       exists (select from colunas where nome = 'sincronizacao_conta.vendas_desde')
-      and exists (select from funcoes where nome = 'ligar_baixa_vendas')
+      and exists (select from funcoes where nome = 'ligar_baixa_vendas' and codigo ~ 'not s.vendas_ativas')
       and exists (select from funcoes where nome = 'registrar_venda_mercado_livre' and codigo ~ 'antes_do_corte')
       and exists (select from funcoes where nome = 'configurar_sincronizacao' and codigo ~ 'ligar_pela_escolha'))
   ) as conferencia (migration, aplicada)

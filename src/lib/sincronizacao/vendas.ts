@@ -5,7 +5,7 @@ import { buscarPedido, listarPedidosAtualizados, type PedidoMl } from "@/lib/mer
 import { createClienteSincronizacao, type ClienteSincronizacao } from "@/lib/supabase/sincronizacao";
 import { codigoDoErro, erroDoBanco } from "./erros";
 import { sincronizacaoLiberada } from "./opcoes";
-import type { ContaSincronizada, Etapa } from "./processar";
+import type { ContaSincronizada } from "./processar";
 
 const HORA_MS = 60 * 60 * 1000;
 const JANELA_MS = 6 * HORA_MS;
@@ -149,7 +149,12 @@ async function gravarConferencia(
  * Lê os pedidos por janelas de tempo, da mais antiga até agora, e guarda até onde chegou a cada
  * janela que deu certo. Se o prazo acabar no meio, a próxima execução continua dali.
  */
-async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincronizada, prazo: number): Promise<void> {
+async function conferirVendas(
+  supabase: ClienteSincronizacao,
+  conta: ContaSincronizada,
+  prazo: number,
+  vendaSimuladaEm?: string | null,
+): Promise<"descontada" | "ignorada" | "ausente" | undefined> {
   const acesso = await obterTokenValido(supabase, conta.user_id);
   if (!acesso.ok) throw new ErroMercadoLivre("reconectar");
 
@@ -161,17 +166,24 @@ async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincro
   // Horas cheias, porque o Mercado Livre ignora os minutos do filtro.
   let de = Math.floor((inicio - SOBREPOSICAO_MS) / HORA_MS) * HORA_MS;
   let ilegiveis = 0;
+  let vendaSimulada: "descontada" | "ignorada" | "ausente" | undefined = vendaSimuladaEm ? "ausente" : undefined;
 
   while (Date.now() < prazo) {
     const agora = Date.now();
     const ate = de + JANELA_MS < agora ? de + JANELA_MS : null;
-    const lidos = await listarPedidosAtualizados(acesso.idExterno, new Date(de), ate ? new Date(ate) : null, acesso.accessToken);
+    const lidos = await listarPedidosAtualizados(
+      acesso.idExterno, new Date(de), ate ? new Date(ate) : null, acesso.accessToken, vendaSimuladaEm,
+    );
     const pedidos = lidos.filter((pedido) => pedido !== null);
     ilegiveis += lidos.length - pedidos.length;
 
     const resultados = await emLotes(pedidos, (pedido) => registrarPedido(supabase, conta, acesso.idExterno, pedido));
+    if (vendaSimuladaEm && pedidos.some((pedido) => pedido.id === vendaSimuladaEm)) {
+      const itens = resultados.flat();
+      vendaSimulada = itens.some((item) => item === "baixada" || item === "sem_estoque") ? "descontada" : "ignorada";
+    }
     // O vendedor desligou no meio: esta janela não contou, e precisa ser lida de novo quando ele ligar.
-    if (resultados.flat().includes("desligada")) return;
+    if (resultados.flat().includes("desligada")) return vendaSimulada;
 
     // Um pedido ilegível pode ser uma venda. A conferência não passa dele, para o erro continuar na
     // tela, mas as janelas seguintes ainda são lidas e descontam o estoque.
@@ -180,7 +192,7 @@ async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincro
         vendas_conferidas_em: new Date(ate ?? agora).toISOString(),
         ultimo_erro: null,
       });
-      if (!gravou) return;
+      if (!gravou) return vendaSimulada;
     }
 
     if (!ate) {
@@ -192,25 +204,31 @@ async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincro
   }
 
   if (ilegiveis > 0) throw new ErroMercadoLivre("pedido_ilegivel");
+  return vendaSimulada;
 }
 
 /**
  * Baixa no estoque as vendas do Mercado Livre. É a rede de segurança dos avisos, que podem se
  * perder, e conta também as vendas feitas desde a importação, antes de o vendedor ligar a opção.
  */
-export const processarVendas: Etapa = async (supabase, conta, prazo) => {
+export async function processarVendas(
+  supabase: ClienteSincronizacao,
+  conta: ContaSincronizada,
+  prazo: number,
+  vendaSimuladaEm?: string | null,
+) {
   // Sem acesso, insistir a cada 5 minutos não resolve. Reconectar a conta limpa o erro.
   const semAcesso = conta.ultimo_erro === "sem_permissao" || conta.ultimo_erro === "reconectar";
   if (semAcesso && Date.now() - Date.parse(conta.atualizada_em) < ESPERA_SEM_ACESSO_MS) return;
 
   try {
-    await conferirVendas(supabase, conta, prazo);
+    return await conferirVendas(supabase, conta, prazo, vendaSimuladaEm);
   } catch (erro) {
     // Se nem isto grava, o banco está fora, e o erro que importa é o primeiro.
     await gravarConferencia(supabase, conta, { ultimo_erro: codigoDoErro(erro) }).catch(() => {});
     throw erro;
   }
-};
+}
 
 /**
  * Processa um pedido só, na hora: o do aviso do Mercado Livre ou o da venda simulada. O que falhar

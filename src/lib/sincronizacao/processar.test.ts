@@ -83,6 +83,15 @@ describe("processarSincronizacao", () => {
     expect(consultas[0].searchParams.get("user_id")).toBe("eq.user-a");
   });
 
+  it("passa a venda anterior simulada para a conferência daquele vendedor", async () => {
+    contasNoBanco(conta("a", true, false));
+    etapas.vendas.mockResolvedValueOnce("descontada");
+
+    await expect(processarSincronizacao({ userId: "user-a", vendaSimuladaEm: "1798553100000" }))
+      .resolves.toMatchObject({ vendaSimulada: "descontada" });
+    expect(etapas.vendas).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ user_id: "user-a" }), expect.any(Number), "1798553100000");
+  });
+
   it("a falha de uma conta não para as outras, e o log leva só o código", async () => {
     contasNoBanco(conta("a", true, true), conta("b", true, false), conta("c", true, false));
     etapas.vendas

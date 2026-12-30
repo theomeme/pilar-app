@@ -1,5 +1,6 @@
 import { Box, Info, Link2 } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { DesconectarMercadoLivre } from "@/components/desconectar-mercado-livre";
 import { botao, botaoSecundario, cartao, linkAcao, selo, subtitulo, textoSuave, titulo } from "@/components/estilos";
 import { IdentidadeCanal } from "@/components/identidade-canal";
@@ -24,6 +25,8 @@ const dataAtualizacao = new Intl.DateTimeFormat("pt-BR", {
 export default async function CanaisPage({ searchParams }: { searchParams: Promise<{ importar?: string }> }) {
   const { importar } = await searchParams;
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const [
     { data: conta, error: erroConta },
     // A contagem é um HEAD: num 404 o cliente do Supabase devolve `error` null.
@@ -51,11 +54,17 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
       ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa, vendas_conferidas_em, vendas_desde, ultimo_erro")
         .eq("conta_id", conta.id).maybeSingle()
       : null,
-    supabase.from("anuncios").select("id", { count: "exact", head: true }).eq("conta_id", conta.id),
+    // Desconectar zera anuncios.conta_id. A escolha precisa dos anúncios do vendedor, não da conta atual.
+    supabase.from("anuncios").select("id", { count: "exact", head: true })
+      .eq("user_id", user.id).eq("canal", "mercado_livre"),
     supabase.from("anuncios").select("criado_em")
-      .eq("conta_id", conta.id).order("criado_em").limit(1).maybeSingle(),
+      .eq("user_id", user.id).eq("canal", "mercado_livre").order("criado_em").limit(1).maybeSingle(),
   ]) : [null, null, null, null, null, null];
   const situacao = sincronizacao?.data;
+  const anunciosImportados = importados?.count;
+  const falhaDosAnuncios = Boolean(
+    sincronizacao && (importados?.error || anunciosImportados == null || primeiraImportacao?.error),
+  );
   const opcoes = liberadas.map((opcao) => ({
     opcao,
     ligada: Boolean(opcao === "vendas" ? situacao?.vendas_ativas : situacao?.pausa_ativa),
@@ -117,7 +126,7 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                   </dd>
                 </div>
               </dl>
-              {sincronizacao?.error ? (
+              {sincronizacao?.error || falhaDosAnuncios ? (
                 <p role="alert" className="border-b border-borda py-4 text-sm text-erro">
                   Não foi possível carregar a sincronização. Tente novamente.
                 </p>
@@ -132,7 +141,7 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                     desde: situacao?.vendas_conferidas_em ?? situacao?.vendas_desde ?? null,
                     importadaEm: primeiraImportacao?.data?.criado_em ?? null,
                   }}
-                  temAnuncios={(importados?.count ?? 0) > 0}
+                  temAnuncios={(anunciosImportados ?? 0) > 0}
                   testes={modoSimulado() ? { sincronizarAgora, simularVenda, simularVendaAnterior } : undefined}
                 />
               )}

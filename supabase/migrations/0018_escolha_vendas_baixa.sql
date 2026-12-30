@@ -53,7 +53,9 @@ begin
      set vendas_ativas = true,
          vendas_desde = case when p_desde_agora then now() else s.vendas_desde end,
          vendas_conferidas_em = case when p_desde_agora then now() else s.vendas_conferidas_em end,
-         atualizada_em = now();
+         atualizada_em = now()
+   -- Uma aba antiga não pode mover o corte de uma baixa que já está ligada.
+   where not s.vendas_ativas;
 end;
 $$;
 

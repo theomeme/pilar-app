@@ -27,8 +27,10 @@ export type Etapa = (supabase: ClienteSincronizacao, conta: ContaSincronizada, p
  * Sincroniza as contas que ligaram alguma opção, ou só a de `userId`. O erro de uma conta não para
  * as outras. As vendas vêm antes: são elas que zeram o estoque e pedem as pausas.
  */
-export async function processarSincronizacao({ userId }: { userId?: string } = {}) {
-  const resultado = { contas: 0, adiadas: 0, falhas: 0 };
+export async function processarSincronizacao({ userId, vendaSimuladaEm }: { userId?: string; vendaSimuladaEm?: string | null } = {}) {
+  const resultado: { contas: number; adiadas: number; falhas: number; vendaSimulada?: "descontada" | "ignorada" | "ausente" } = {
+    contas: 0, adiadas: 0, falhas: 0,
+  };
   const vendas = sincronizacaoLiberada("vendas");
   const pausa = sincronizacaoLiberada("pausa");
   if (!vendas && !pausa) return resultado;
@@ -55,7 +57,12 @@ export async function processarSincronizacao({ userId }: { userId?: string } = {
     resultado.contas += 1;
 
     const etapas: [string, Etapa][] = [];
-    if (vendas && conta.vendas_ativas) etapas.push(["vendas", processarVendas]);
+    if (vendas && conta.vendas_ativas) {
+      etapas.push(["vendas", async (supabase, atual, prazo) => {
+        const vista = await processarVendas(supabase, atual, prazo, vendaSimuladaEm);
+        if (vista) resultado.vendaSimulada = vista;
+      }]);
+    }
     if (pausa && conta.pausa_ativa) etapas.push(["pausas", processarPausas]);
     for (const [nome, etapa] of etapas) {
       try {

@@ -188,3 +188,17 @@ it("no modo simulado, o número é a hora da venda e nada vai ao Mercado Livre",
   expect(await listarPedidosAtualizados("1001", DE, null, "token")).toEqual([]);
   expect(chamada).not.toHaveBeenCalled();
 });
+
+it("no modo simulado, a conferência só vê a venda anterior que recebeu, sem estado em memória", async () => {
+  vi.stubEnv("ML_MOCK", "1");
+  const em = String(Date.parse("2026-12-29T14:05:00Z"));
+
+  expect(await listarPedidosAtualizados("1001", DE, null, "token", em)).toEqual([{
+    id: em,
+    vendedorId: "1001",
+    situacao: "pago",
+    fechadoEm: "2026-12-29T14:05:00.000Z",
+    itens: [{ itemId: "MLB1001", quantidade: 1, brutoCentavos: 10000 }],
+  }]);
+  expect(await listarPedidosAtualizados("1001", DE, null, "token")).toEqual([]);
+});

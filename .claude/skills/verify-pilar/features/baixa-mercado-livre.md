@@ -24,11 +24,11 @@ Pré-condições:
 - Logado, Mercado Livre conectado e anúncios importados.
 
 - **Janela.** Clique em `Ligar`. Aparece o título `Quais vendas descontar do estoque?`. `Ligar baixa automática` está desabilitado. `Cancelar` fecha e a opção continua Desligada.
-- **Desde a importação.** `Simular venda anterior`, ligue escolhendo a primeira opção, `Sincronizar agora`. A Jaqueta simulada perde uma unidade.
-- **Só a partir de agora.** Noutra conta, simule a venda anterior, ligue com a segunda opção e sincronize. O estoque não muda.
+- **Desde a importação.** `Simular venda anterior`, ligue escolhendo a primeira opção, `Sincronizar agora`. Aparece `A venda anterior foi encontrada e descontada.` A Jaqueta simulada perde uma unidade.
+- **Só a partir de agora.** Noutra conta, simule a venda anterior, ligue com a segunda opção e sincronize. Aparece `A venda anterior foi encontrada e ignorada.` O estoque não muda. Se a mensagem não citar a venda, o teste não vale.
 - **Religar.** Desligue e clique em `Ligar` de novo. A primeira opção começa com `Desde` e a data da conferência ou do corte.
 
 ## Gotchas
 
-- A venda anterior simulada fica na memória do processo. Reiniciar o app apaga.
+- A venda anterior simulada fica num cookie httpOnly deste vendedor. Outro vendedor no mesmo navegador não a vê.
 - Sem `SYNC_VENDAS=1` a opção não aparece.

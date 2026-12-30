@@ -182,6 +182,17 @@ describe.each([
     expect(await estoque(peca)).toBe(5);
   });
 
+  it("com a baixa já ligada, ligar de novo não move o corte", async () => {
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const antes = await banco.conferir("select vendas_desde::text as desde, vendas_conferidas_em::text as conferida from sincronizacao_conta");
+
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    await banco.como(ana, "select ligar_baixa_vendas(false)");
+
+    expect(await banco.conferir("select vendas_desde::text as desde, vendas_conferidas_em::text as conferida from sincronizacao_conta")).toEqual(antes);
+  });
+
   it("configurar_sincronizacao não liga mais a baixa", async () => {
     await ligar(ana, false);
     await expect(banco.como(ana, "select configurar_sincronizacao(true)")).rejects.toThrow("ligar_pela_escolha");

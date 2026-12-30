@@ -69,20 +69,16 @@ export const pedidoSimulado = (id: string) => ({
   order_items: [{ item: { id: "MLB1001" }, quantity: 1, unit_price: 100 }],
 });
 
-/** Pedidos criados pelo botão de venda anterior. A conferência simulada lê daqui. */
-const vendasAnteriores: string[] = [];
+export const COOKIE_VENDA_SIMULADA = "pilar_venda_simulada";
 
-export function guardarVendaSimulada(id: string) {
-  if (!vendasAnteriores.includes(id)) vendasAnteriores.push(id);
+/** O cookie só vale para o vendedor que pediu a venda anterior. */
+export function lerVendaSimulada(valor: string | undefined, userId: string): string | null {
+  const [dono, em] = valor?.split(".") ?? [];
+  return dono === userId && /^\d+$/.test(em ?? "") ? em : null;
 }
 
-export function pedidosSimuladosNoPeriodo(de: Date, ate: Date | null) {
-  const inicio = de.getTime();
-  const fim = ate?.getTime() ?? Number.POSITIVE_INFINITY;
-  return vendasAnteriores
-    .filter((id) => {
-      const quando = Number(id);
-      return quando >= inicio && quando < fim;
-    })
-    .map(pedidoSimulado);
+export function pedidoSimuladoNoPeriodo(id: string, de: Date, ate: Date | null) {
+  const quando = Number(id);
+  if (!Number.isFinite(quando) || quando < de.getTime() || (ate && quando >= ate.getTime())) return null;
+  return pedidoSimulado(id);
 }

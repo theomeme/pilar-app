@@ -15,6 +15,8 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/sincronizacao/processar", () => ({ processarSincronizacao: mocks.processarSincronizacao }));
 vi.mock("@/lib/sincronizacao/vendas", () => ({ processarPedido: mocks.processarPedido }));
+const cookieStore = { get: vi.fn(), set: vi.fn() };
+vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 
 const rpc = vi.fn();
 
@@ -31,6 +33,7 @@ describe("sincronização em Canais", () => {
     vi.stubEnv("ML_MOCK", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     entrar({ id: "user-1" });
+    cookieStore.get.mockReturnValue(undefined);
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -63,15 +66,15 @@ describe("sincronização em Canais", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("ligar_baixa_vendas", { p_desde_agora: true });
   });
 
-  it("um pedido antigo de ligar a baixa também usa a função da escolha", async () => {
-    await expect(configurarSincronizacao("vendas", true)).resolves.toEqual({ ok: "Ligada." });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("ligar_baixa_vendas", { p_desde_agora: false });
+  it("ligar a baixa por configurarSincronizacao recusa, sem gravar nada", async () => {
+    await expect(configurarSincronizacao("vendas", true)).resolves.toEqual({ erro: "Escolha quais vendas descontar." });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("se o banco recusa, avisa e não diz que mudou", async () => {
     rpc.mockResolvedValue({ error: { message: "conta_nao_encontrada" } });
 
-    await expect(configurarSincronizacao("vendas", true)).resolves.toEqual({
+    await expect(configurarSincronizacao("vendas", false)).resolves.toEqual({
       erro: "Não foi possível salvar. Tente de novo.",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
@@ -80,7 +83,33 @@ describe("sincronização em Canais", () => {
   describe("sincronizar agora", () => {
     it("roda só a conta de quem clicou", async () => {
       await expect(sincronizarAgora()).resolves.toEqual({ ok: "Sincronização concluída." });
-      expect(mocks.processarSincronizacao).toHaveBeenCalledExactlyOnceWith({ userId: "user-1" });
+      expect(mocks.processarSincronizacao).toHaveBeenCalledExactlyOnceWith({ userId: "user-1", vendaSimuladaEm: null });
+    });
+
+    it("passa só a venda anterior do próprio vendedor, e diz se ela foi descontada ou ignorada", async () => {
+      cookieStore.get.mockReturnValue({ value: "user-1.1798553100000" });
+      mocks.processarSincronizacao.mockResolvedValueOnce({ contas: 1, adiadas: 0, falhas: 0, vendaSimulada: "descontada" });
+      await expect(sincronizarAgora()).resolves.toEqual({
+        ok: "Sincronização concluída. A venda anterior foi encontrada e descontada.",
+      });
+      expect(mocks.processarSincronizacao).toHaveBeenCalledWith({ userId: "user-1", vendaSimuladaEm: "1798553100000" });
+
+      cookieStore.get.mockReturnValue({ value: "user-2.1798553100000" });
+      await expect(sincronizarAgora()).resolves.toEqual({ ok: "Sincronização concluída." });
+      expect(mocks.processarSincronizacao).toHaveBeenLastCalledWith({ userId: "user-1", vendaSimuladaEm: null });
+    });
+
+    it("diz quando a venda anterior foi ignorada ou não foi encontrada", async () => {
+      cookieStore.get.mockReturnValue({ value: "user-1.1798553100000" });
+      mocks.processarSincronizacao.mockResolvedValueOnce({ contas: 1, adiadas: 0, falhas: 0, vendaSimulada: "ignorada" });
+      await expect(sincronizarAgora()).resolves.toEqual({
+        ok: "Sincronização concluída. A venda anterior foi encontrada e ignorada.",
+      });
+
+      mocks.processarSincronizacao.mockResolvedValueOnce({ contas: 1, adiadas: 0, falhas: 0, vendaSimulada: "ausente" });
+      await expect(sincronizarAgora()).resolves.toEqual({
+        ok: "Sincronização concluída. A venda anterior não foi encontrada.",
+      });
     });
 
     it.each([
@@ -92,6 +121,8 @@ describe("sincronização em Canais", () => {
 
       await expect(sincronizarAgora()).resolves.toHaveProperty("erro");
       await expect(simularVenda()).resolves.toHaveProperty("erro");
+      await expect(simularVendaAnterior()).resolves.toHaveProperty("erro");
+      expect(cookieStore.set).not.toHaveBeenCalled();
       expect(mocks.processarSincronizacao).not.toHaveBeenCalled();
       expect(mocks.processarPedido).not.toHaveBeenCalled();
     });
@@ -123,6 +154,19 @@ describe("sincronização em Canais", () => {
       await expect(simularVenda()).resolves.toEqual({
         erro: "Nada mudou. Importe os anúncios e ligue a baixa automática antes.",
       });
+    });
+
+    it("guarda a venda anterior num cookie só deste vendedor", async () => {
+      const antes = Date.now();
+      await expect(simularVendaAnterior()).resolves.toEqual({
+        ok: "Venda anterior simulada. Ligue a baixa e toque em Sincronizar agora.",
+      });
+
+      const [nome, valor, opcoes] = cookieStore.set.mock.calls[0];
+      expect(nome).toBe("pilar_venda_simulada");
+      expect(valor.startsWith("user-1.")).toBe(true);
+      expect(Number(valor.slice("user-1.".length))).toBeGreaterThanOrEqual(antes);
+      expect(opcoes).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
     });
 
     it("avisa quando o pedido falhou ou a rotina nem começou", async () => {

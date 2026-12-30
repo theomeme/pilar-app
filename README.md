@@ -302,7 +302,7 @@ Com o app aberto, este roteiro passa pelo fluxo principal:
 3. Abra a peça, toque em **Vendi no Enjoei**, informe o preço e confirme a venda.
 4. Volte ao **Painel**. A peça saiu da contagem de estoque.
 
-Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre. Com `SUPABASE_SYNC_KEY` e `SYNC_VENDAS=1`, toque em **Simular venda anterior**, ligue a **Baixa automática** escolhendo o corte e toque em **Sincronizar agora**. Desde a importação, a jaqueta perde uma unidade. Só a partir de agora, o estoque não muda. Com a baixa já ligada, **Simular venda no Mercado Livre** desconta na hora.
+Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre. Com `SUPABASE_SYNC_KEY` e `SYNC_VENDAS=1`, toque em **Simular venda anterior**, ligue a **Baixa automática** escolhendo o corte e toque em **Sincronizar agora**. Desde a importação, a sincronização diz que a venda anterior foi descontada e a jaqueta perde uma unidade. Só a partir de agora, diz que ela foi ignorada e o estoque não muda. Com a baixa já ligada, **Simular venda no Mercado Livre** desconta na hora.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
