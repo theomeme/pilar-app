@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configurarSincronizacao, simularVenda, sincronizarAgora } from "./actions";
+import { configurarSincronizacao, ligarBaixaVendas, simularVenda, simularVendaAnterior, sincronizarAgora } from "./actions";
 
 const mocks = vi.hoisted(() => ({
   redirect: vi.fn((url: string) => {
@@ -38,15 +38,16 @@ describe("sincronização em Canais", () => {
     entrar(null);
 
     await expect(configurarSincronizacao("vendas", true)).rejects.toThrow("REDIRECT:/login");
+    await expect(ligarBaixaVendas(false)).rejects.toThrow("REDIRECT:/login");
     await expect(sincronizarAgora()).rejects.toThrow("REDIRECT:/login");
     await expect(simularVenda()).rejects.toThrow("REDIRECT:/login");
+    await expect(simularVendaAnterior()).rejects.toThrow("REDIRECT:/login");
     expect(rpc).not.toHaveBeenCalled();
     expect(mocks.processarSincronizacao).not.toHaveBeenCalled();
     expect(mocks.processarPedido).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["vendas", true, { p_vendas: true }],
     ["vendas", false, { p_vendas: false }],
     ["pausa", true, { p_pausa: true }],
     ["pausa", false, { p_pausa: false }],
@@ -55,6 +56,16 @@ describe("sincronização em Canais", () => {
 
     expect(rpc).toHaveBeenCalledExactlyOnceWith("configurar_sincronizacao", parametros);
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/canais");
+  });
+
+  it("ligar a baixa passa pela escolha, sem chamar configurar_sincronizacao", async () => {
+    await expect(ligarBaixaVendas(true)).resolves.toEqual({ ok: "Ligada." });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("ligar_baixa_vendas", { p_desde_agora: true });
+  });
+
+  it("um pedido antigo de ligar a baixa também usa a função da escolha", async () => {
+    await expect(configurarSincronizacao("vendas", true)).resolves.toEqual({ ok: "Ligada." });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("ligar_baixa_vendas", { p_desde_agora: false });
   });
 
   it("se o banco recusa, avisa e não diz que mudou", async () => {

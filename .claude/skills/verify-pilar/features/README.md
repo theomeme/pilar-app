@@ -33,3 +33,4 @@ Título H1 e um parágrafo com o comportamento visível. Depois, exatamente quat
 - [Venda no Enjoei](./venda-enjoei.md): registrar a venda manual, baixar o estoque e pausar o anúncio (tem jornada pronta).
 - [Painel de estoque](./painel-estoque.md): quantidade de peças e valor do estoque a preço de venda.
 - [Juntar peças](./juntar-pecas.md): ligar o anúncio importado do Mercado Livre à peça já cadastrada, com um estoque só.
+- [Baixa automática do Mercado Livre](./baixa-mercado-livre.md): escolher quais vendas descontar ao ligar a baixa, no modo simulado.

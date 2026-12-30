@@ -11,7 +11,7 @@ import { modoSimulado } from "@/lib/mercado-livre/oauth";
 import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { createClient } from "@/lib/supabase/server";
 import { desconectarMercadoLivre, importarAnuncios } from "../painel/actions";
-import { configurarSincronizacao, simularVenda, sincronizarAgora } from "./actions";
+import { configurarSincronizacao, ligarBaixaVendas, simularVenda, simularVendaAnterior, sincronizarAgora } from "./actions";
 
 export const metadata = { title: "Canais de venda · Pilar" };
 
@@ -39,7 +39,7 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
   const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
   const conectada = Boolean(conta) && !reconectar;
   const liberadas = (["vendas", "pausa"] as const).filter(sincronizacaoLiberada);
-  const [ativos, vinculadas, atualizacao, sincronizacao] = conta ? await Promise.all([
+  const [ativos, vinculadas, atualizacao, sincronizacao, importados, primeiraImportacao] = conta ? await Promise.all([
     supabase.from("anuncios").select("id", { count: "exact", head: true })
       .eq("conta_id", conta.id).eq("status", "ativo"),
     supabase.from("produtos").select("id, anuncios!inner()", { count: "exact", head: true })
@@ -48,10 +48,13 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
       .eq("conta_id", conta.id).order("atualizado_em", { ascending: false }).limit(1).maybeSingle(),
     // Sem linha, o vendedor nunca ligou nada.
     liberadas.length > 0
-      ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa, vendas_conferidas_em, ultimo_erro")
+      ? supabase.from("sincronizacao_conta").select("vendas_ativas, pausa_ativa, vendas_conferidas_em, vendas_desde, ultimo_erro")
         .eq("conta_id", conta.id).maybeSingle()
       : null,
-  ]) : [null, null, null, null];
+    supabase.from("anuncios").select("id", { count: "exact", head: true }).eq("conta_id", conta.id),
+    supabase.from("anuncios").select("criado_em")
+      .eq("conta_id", conta.id).order("criado_em").limit(1).maybeSingle(),
+  ]) : [null, null, null, null, null, null];
   const situacao = sincronizacao?.data;
   const opcoes = liberadas.map((opcao) => ({
     opcao,
@@ -124,7 +127,13 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                   vendasConferidasEm={situacao?.vendas_conferidas_em && dataAtualizacao.format(new Date(situacao.vendas_conferidas_em))}
                   ultimoErro={situacao?.ultimo_erro}
                   configurar={configurarSincronizacao}
-                  testes={modoSimulado() ? { sincronizarAgora, simularVenda } : undefined}
+                  ligarBaixa={ligarBaixaVendas}
+                  ponto={{
+                    desde: situacao?.vendas_conferidas_em ?? situacao?.vendas_desde ?? null,
+                    importadaEm: primeiraImportacao?.data?.criado_em ?? null,
+                  }}
+                  temAnuncios={(importados?.count ?? 0) > 0}
+                  testes={modoSimulado() ? { sincronizarAgora, simularVenda, simularVendaAnterior } : undefined}
                 />
               )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

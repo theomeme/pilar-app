@@ -16,7 +16,7 @@ const ESPERA_SEM_ACESSO_MS = HORA_MS;
 const CHAMADAS_POR_VEZ = 10;
 const ANUNCIOS_POR_CONFERENCIA = 100;
 
-type Conta = Pick<ContaSincronizada, "conta_id" | "user_id">;
+type Conta = Pick<ContaSincronizada, "conta_id" | "user_id"> & Partial<Pick<ContaSincronizada, "vendas_conferidas_em" | "vendas_desde">>;
 
 async function emLotes<T, R>(lista: T[], tarefa: (item: T) => Promise<R>): Promise<R[]> {
   const resultados: R[] = [];
@@ -123,15 +123,26 @@ async function gravarConferencia(
   supabase: ClienteSincronizacao,
   conta: Conta,
   campos: { vendas_conferidas_em?: string; ultimo_erro: string | null },
-): Promise<void> {
-  const { error } = await supabase
+): Promise<boolean> {
+  let consulta = supabase
     .from("sincronizacao_conta")
     .update({ ...campos, atualizada_em: new Date().toISOString() })
     .eq("conta_id", conta.conta_id)
     .eq("user_id", conta.user_id)
     // Trocar de loja desliga a opção: o que valia para a loja anterior não pode valer para a nova.
     .eq("vendas_ativas", true);
+  // Uma conferência que começou antes de desligar não pode gravar por cima do ponto novo.
+  consulta = conta.vendas_conferidas_em
+    ? consulta.eq("vendas_conferidas_em", conta.vendas_conferidas_em)
+    : consulta.is("vendas_conferidas_em", null);
+  consulta = conta.vendas_desde
+    ? consulta.eq("vendas_desde", conta.vendas_desde)
+    : consulta.is("vendas_desde", null);
+  const { data, error } = await consulta.select("conta_id");
   if (error) throw erroDoBanco(error);
+  if (!data?.length) return false;
+  if (campos.vendas_conferidas_em) conta.vendas_conferidas_em = campos.vendas_conferidas_em;
+  return true;
 }
 
 /**
@@ -144,7 +155,9 @@ async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincro
 
   const inicio = conta.vendas_conferidas_em
     ? Date.parse(conta.vendas_conferidas_em)
-    : await primeiraImportacao(supabase, conta.user_id);
+    : conta.vendas_desde
+      ? Date.parse(conta.vendas_desde)
+      : await primeiraImportacao(supabase, conta.user_id);
   // Horas cheias, porque o Mercado Livre ignora os minutos do filtro.
   let de = Math.floor((inicio - SOBREPOSICAO_MS) / HORA_MS) * HORA_MS;
   let ilegiveis = 0;
@@ -163,10 +176,11 @@ async function conferirVendas(supabase: ClienteSincronizacao, conta: ContaSincro
     // Um pedido ilegível pode ser uma venda. A conferência não passa dele, para o erro continuar na
     // tela, mas as janelas seguintes ainda são lidas e descontam o estoque.
     if (ilegiveis === 0) {
-      await gravarConferencia(supabase, conta, {
+      const gravou = await gravarConferencia(supabase, conta, {
         vendas_conferidas_em: new Date(ate ?? agora).toISOString(),
         ultimo_erro: null,
       });
+      if (!gravou) return;
     }
 
     if (!ate) {

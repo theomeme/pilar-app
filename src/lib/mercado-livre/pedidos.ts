@@ -1,5 +1,5 @@
 import { precoMlParaCentavos, URL_API_ML } from "./anuncios";
-import { pedidoSimulado } from "./mock";
+import { pedidoSimulado, pedidosSimuladosNoPeriodo } from "./mock";
 import { ErroMercadoLivre, modoSimulado } from "./oauth";
 
 const TEMPO_LIMITE_MS = 10_000;
@@ -100,8 +100,10 @@ export async function listarPedidosAtualizados(
   ate: Date | null,
   accessToken: string,
 ): Promise<(PedidoMl | null)[]> {
-  // A loja simulada só tem a venda que o botão de teste cria.
-  if (modoSimulado()) return [];
+  // A loja simulada só tem as vendas anteriores guardadas pelo botão de teste.
+  if (modoSimulado()) {
+    return pedidosSimuladosNoPeriodo(de, ate).map((corpo) => lerPedido(corpo));
+  }
 
   const url = new URL(`${URL_API_ML}/orders/search`);
   url.searchParams.set("seller", vendedorId);

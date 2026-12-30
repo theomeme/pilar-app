@@ -14,6 +14,7 @@ const ligada: ContaSincronizada = {
   conta_id: "conta-1",
   user_id: "user-1",
   vendas_conferidas_em: "2026-12-29T15:15:00.000Z",
+  vendas_desde: null,
   ultimo_erro: null,
   atualizada_em: "2026-12-29T15:15:00.000Z",
 };
@@ -56,7 +57,7 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
     }
     if (opcoes.method === "PATCH") {
       gravacoes.push({ tabela, filtros: Object.fromEntries(url.searchParams), campos: JSON.parse(String(opcoes.body)) });
-      return new Response(null, { status: 204 });
+      return Response.json([{ conta_id: "conta-1" }]);
     }
 
     consultas.push(url);
@@ -128,7 +129,14 @@ describe("conferência das vendas", () => {
     ]);
     expect(gravacoes).toEqual([{
       tabela: "sincronizacao_conta",
-      filtros: { conta_id: "eq.conta-1", user_id: "eq.user-1", vendas_ativas: "eq.true" },
+      filtros: {
+        conta_id: "eq.conta-1",
+        user_id: "eq.user-1",
+        vendas_ativas: "eq.true",
+        vendas_conferidas_em: "eq.2026-12-29T15:15:00.000Z",
+        vendas_desde: "is.null",
+        select: "conta_id",
+      },
       campos: { vendas_conferidas_em: AGORA, ultimo_erro: null, atualizada_em: AGORA },
     }]);
   });
@@ -141,6 +149,15 @@ describe("conferência das vendas", () => {
     expect(vendidos()).toHaveLength(1);
     expect(pedidosAoMl[0].searchParams.get("order.date_last_updated.from")).toBe("2026-12-29T13:00:00.000-00:00");
     expect(pedidosAoMl[0].searchParams.has("order.date_last_updated.to")).toBe(false);
+  });
+
+  it("sem conferência, começa no corte escolhido e não na importação", async () => {
+    servidores();
+
+    await conferir({ vendas_conferidas_em: null, vendas_desde: "2026-12-29T14:05:00.000Z" });
+
+    expect(consultas.find((url) => url.searchParams.get("select") === "criado_em")).toBeUndefined();
+    expect(pedidosAoMl[0].searchParams.get("order.date_last_updated.from")).toBe("2026-12-29T12:00:00.000-00:00");
   });
 
   it("na primeira vez lê desde a importação, sem deixar buraco entre as janelas", async () => {

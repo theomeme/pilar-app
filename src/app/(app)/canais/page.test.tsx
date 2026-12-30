@@ -18,7 +18,9 @@ vi.mock("../painel/actions", () => ({
 }));
 vi.mock("./actions", () => ({
   configurarSincronizacao: vi.fn(async () => undefined),
+  ligarBaixaVendas: vi.fn(async () => undefined),
   simularVenda: vi.fn(async () => undefined),
+  simularVendaAnterior: vi.fn(async () => undefined),
   sincronizarAgora: vi.fn(async () => undefined),
 }));
 
@@ -40,7 +42,7 @@ function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincroniz
   };
   return {
     from: vi.fn((tabela: string) => ({
-      select: vi.fn((_: string, opcoes?: { head: boolean }) => ({
+      select: vi.fn((campos: string, opcoes?: { head: boolean }) => ({
         eq: vi.fn((coluna: string) => {
           if (tabela === "contas_canal") return { maybeSingle: vi.fn(async () => conta) };
           if (tabela === "sincronizacao_conta") {
@@ -49,6 +51,19 @@ function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincroniz
           if (tabela === "produtos") return Promise.resolve({ count: 5, error: null });
           if (coluna === "canal") {
             return { not: vi.fn(async () => respostas.enjoei ?? { count: 3, error: null }) };
+          }
+          if (campos === "criado_em") {
+            return {
+              order: vi.fn(() => ({
+                limit: vi.fn(() => ({
+                  maybeSingle: vi.fn(async () => ({ data: { criado_em: "2026-12-25T17:00:00Z" }, error: null })),
+                })),
+              })),
+            };
+          }
+          if (opcoes?.head && coluna === "conta_id") {
+            const ativos = { eq: vi.fn(async () => ({ count: 4, error: null })) };
+            return Object.assign(Promise.resolve({ count: 2, error: null }), ativos);
           }
           return opcoes?.head ? { eq: vi.fn(async () => ({ count: 4, error: null })) } : atualizacao;
         }),

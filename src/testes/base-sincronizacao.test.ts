@@ -15,8 +15,12 @@ async function id(vendedor: string, sql: string, params: unknown[]) {
 }
 const conectar = (vendedor: string, loja = `loja-${vendedor}`) =>
   id(vendedor, "insert into contas_canal (user_id, canal, id_externo) values ($1, 'mercado_livre', $2)", [vendedor, loja]);
-const configurar = (vendedor: string | null, { vendas = null, pausa = null }: { vendas?: boolean | null; pausa?: boolean | null }) =>
-  banco.como(vendedor, "select configurar_sincronizacao($1, $2)", [vendas, pausa]);
+const configurar = async (vendedor: string | null, { vendas = null, pausa = null }: { vendas?: boolean | null; pausa?: boolean | null }) => {
+  if (vendas) await banco.como(vendedor, "select ligar_baixa_vendas(false)");
+  if (vendas === false || pausa !== null) {
+    await banco.como(vendedor, "select configurar_sincronizacao($1, $2)", [vendas === false ? false : null, pausa]);
+  }
+};
 
 async function comVendedores() {
   await banco.conferir("delete from auth.users");

@@ -12,6 +12,7 @@ export type ContaSincronizada = {
   conta_id: string;
   user_id: string;
   vendas_conferidas_em: string | null;
+  vendas_desde: string | null;
   ultimo_erro: string | null;
   atualizada_em: string;
 };
@@ -37,7 +38,7 @@ export async function processarSincronizacao({ userId }: { userId?: string } = {
   const ligadas = [vendas && "vendas_ativas.is.true", pausa && "pausa_ativa.is.true"].filter(Boolean);
   let consulta = supabase
     .from("sincronizacao_conta")
-    .select("conta_id, user_id, vendas_ativas, pausa_ativa, vendas_conferidas_em, ultimo_erro, atualizada_em")
+    .select("conta_id, user_id, vendas_ativas, pausa_ativa, vendas_conferidas_em, vendas_desde, ultimo_erro, atualizada_em")
     .or(ligadas.join(","))
     // Quem espera há mais tempo vai primeiro: o que não couber no prazo não fica sempre para trás.
     .order("vendas_conferidas_em", { ascending: true, nullsFirst: true });

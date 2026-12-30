@@ -11,7 +11,9 @@ let contaDaAna: string;
 
 const conectar = async (vendedor: string) => (await banco.como<{ id: string }>(vendedor,
   "insert into contas_canal (user_id, canal, id_externo) values ($1, 'mercado_livre', '1001') returning id", [vendedor]))[0].id;
-const ligar = (vendedor: string, vendas = true) => banco.como(vendedor, "select configurar_sincronizacao($1)", [vendas]);
+const ligar = (vendedor: string, vendas = true) => vendas
+  ? banco.como(vendedor, "select ligar_baixa_vendas(false)")
+  : banco.como(vendedor, "select configurar_sincronizacao(false)");
 
 /** Importa um anúncio do Mercado Livre e devolve a peça criada. */
 async function importar(item: string, { quantidade = 1, vendedor = ana, conta = contaDaAna } = {}) {
@@ -149,6 +151,36 @@ describe.each([
       { anuncio: "link", canal: "enjoei", acao: "alertar_enjoei", status: "alerta_manual", da_venda: true },
       { anuncio: "MLB2", canal: "mercado_livre", acao: "pausar", status: "pendente", da_venda: true },
     ]);
+  });
+
+  it("só a partir de agora ignora a venda anterior ao corte, mesmo sem a folga da importação", async () => {
+    const peca = await importar("MLB1", { quantidade: 5 });
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const [{ desde }] = await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta");
+
+    expect(await vender({ em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+    expect(await estoque(peca)).toBe(5);
+    expect(await vender({ pedido: "201", em: desde })).toBe("baixada");
+    expect(await estoque(peca)).toBe(4);
+  });
+
+  it("religar mantém o corte e não desconta de novo o que já tinha ficado de fora", async () => {
+    const peca = await importar("MLB1", { quantidade: 5 });
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const [{ desde }] = await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta");
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(false)");
+
+    expect((await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta"))[0].desde).toBe(desde);
+    expect(await vender({ em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+    expect(await estoque(peca)).toBe(5);
+  });
+
+  it("configurar_sincronizacao não liga mais a baixa", async () => {
+    await ligar(ana, false);
+    await expect(banco.como(ana, "select configurar_sincronizacao(true)")).rejects.toThrow("ligar_pela_escolha");
   });
 
   it("com a baixa desligada nada muda, e ligar de novo conta o que ficou para trás", async () => {

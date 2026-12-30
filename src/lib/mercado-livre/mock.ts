@@ -68,3 +68,21 @@ export const pedidoSimulado = (id: string) => ({
   seller: { id: USUARIO_SIMULADO.id },
   order_items: [{ item: { id: "MLB1001" }, quantity: 1, unit_price: 100 }],
 });
+
+/** Pedidos criados pelo botão de venda anterior. A conferência simulada lê daqui. */
+const vendasAnteriores: string[] = [];
+
+export function guardarVendaSimulada(id: string) {
+  if (!vendasAnteriores.includes(id)) vendasAnteriores.push(id);
+}
+
+export function pedidosSimuladosNoPeriodo(de: Date, ate: Date | null) {
+  const inicio = de.getTime();
+  const fim = ate?.getTime() ?? Number.POSITIVE_INFINITY;
+  return vendasAnteriores
+    .filter((id) => {
+      const quando = Number(id);
+      return quando >= inicio && quando < fim;
+    })
+    .map(pedidoSimulado);
+}
