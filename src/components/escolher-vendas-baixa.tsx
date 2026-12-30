@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Tag } from "lucide-react";
 import { useActionState, useState } from "react";
 import type { EstadoCanal } from "@/app/(app)/painel/actions";
 import { textoDaPrimeiraOpcao, type PontoDePartida } from "@/lib/escolha-vendas";
@@ -48,6 +49,7 @@ export function EscolherVendasBaixa({ ligar, ponto, temAnuncios, descritoPor }: 
       {aberto && (
         <Dialogo
           titulo="Quais vendas descontar do estoque?"
+          icone={<Tag size={22} />}
           ocupado={enviando}
           fechar={() => setAberto(false)}
         >
@@ -87,6 +89,7 @@ export function EscolherVendasBaixa({ ligar, ponto, temAnuncios, descritoPor }: 
                 Cancelar
               </button>
               <button type="submit" disabled={enviando || escolha === null} className={botao}>
+                <Check size={18} aria-hidden="true" />
                 {enviando ? "Ligando..." : "Ligar baixa automática"}
               </button>
             </div>

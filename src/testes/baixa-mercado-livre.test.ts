@@ -163,6 +163,10 @@ describe.each([
     expect(await estoque(peca)).toBe(5);
     expect(await vender({ pedido: "201", em: desde })).toBe("baixada");
     expect(await estoque(peca)).toBe(4);
+    const [ponto] = await banco.conferir<{ desde: string; conferida: string }>(
+      "select vendas_desde::text as desde, vendas_conferidas_em::text as conferida from sincronizacao_conta",
+    );
+    expect(ponto.conferida).toBe(ponto.desde);
   });
 
   it("religar mantém o corte e não desconta de novo o que já tinha ficado de fora", async () => {
