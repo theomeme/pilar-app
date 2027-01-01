@@ -257,12 +257,18 @@ async function motivoDoDescarte(supabase: ClienteSincronizacao, userId: string, 
  * conferência.
  */
 async function liberarAviso(supabase: ClienteSincronizacao, userId: string, lojaId: string, pedidoId: string) {
-  await supabase
+  const { error } = await supabase
     .from("controle_aviso_ml")
     .delete()
     .eq("user_id", userId)
     .eq("loja_id", lojaId)
     .eq("chave", `pedido:${pedidoId}`);
+  // O pedido segue o mesmo caminho. Só o código vai ao log: a mensagem pode trazer dado pessoal.
+  if (error) {
+    console.error(
+      `Sincronização: não foi possível liberar o aviso do pedido ${pedidoId} da loja ${lojaId} (${error.code || "sem_resposta"}).`,
+    );
+  }
 }
 
 /**

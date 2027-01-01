@@ -74,6 +74,12 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       and exists (select from funcoes where nome = 'registrar_venda_mercado_livre' and codigo ~ 'antes_do_corte')
       and exists (select from funcoes where nome = 'configurar_sincronizacao' and codigo ~ 'ligar_pela_escolha')
       and to_regclass('public.controle_aviso_ml') is not null
-      and exists (select from funcoes where nome = 'reservar_aviso_pedido' and codigo ~ '15 seconds' and codigo ~ 'quantidade < 30' and codigo ~ 'loja_id = p_loja_id'))
+      and exists (select from funcoes where nome = 'reservar_aviso_pedido' and codigo ~ '15 seconds' and codigo ~ 'quantidade < 30' and codigo ~ 'loja_id = p_loja_id')),
+    ('0019_religar_anuncios_reconectar.sql',
+      exists (select from colunas where nome = 'anuncios.loja_id')
+      and exists (select from funcoes where nome = 'guardar_loja_dos_anuncios' and codigo ~ 'user_id = old.user_id')
+      and exists (select from funcoes where nome = 'religar_anuncios_da_loja' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = new.id_externo')
+      and exists (select from funcoes where nome = 'trocar_loja_dos_anuncios' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = old.id_externo' and codigo ~ 'loja_id = new.id_externo')
+      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and codigo ~ 'loja_id'))
   ) as conferencia (migration, aplicada)
  order by migration;
