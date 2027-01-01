@@ -351,6 +351,8 @@ revoke execute on function desligar_sincronizacao_ao_trocar_loja() from public, 
 
 -- 7. Limite dos avisos de pedido -----------------------------------------------------------------
 
+-- controle_aviso_ml é deliberadamente invisível ao vendedor: RLS ligada, sem política
+-- e sem grant para authenticated nem anon. Só a rotina do servidor (service_role) lê e grava.
 create table if not exists controle_aviso_ml (
   user_id uuid not null references auth.users (id) on delete cascade,
   loja_id text not null,
@@ -380,8 +382,11 @@ begin
     return false;
   end if;
 
+  -- A limpeza fica no mesmo vendedor e na mesma loja da reserva.
   delete from controle_aviso_ml
-   where visto_em < now() - interval '2 hours';
+   where user_id = p_user_id
+     and loja_id = p_loja_id
+     and visto_em < now() - interval '2 hours';
 
   insert into controle_aviso_ml as c (user_id, loja_id, chave, visto_em, quantidade)
   values (p_user_id, p_loja_id, 'pedido:' || p_pedido_id, now(), 1)

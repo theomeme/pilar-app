@@ -74,6 +74,6 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       and exists (select from funcoes where nome = 'registrar_venda_mercado_livre' and codigo ~ 'antes_do_corte')
       and exists (select from funcoes where nome = 'configurar_sincronizacao' and codigo ~ 'ligar_pela_escolha')
       and to_regclass('public.controle_aviso_ml') is not null
-      and exists (select from funcoes where nome = 'reservar_aviso_pedido' and codigo ~ '15 seconds' and codigo ~ 'quantidade < 30'))
+      and exists (select from funcoes where nome = 'reservar_aviso_pedido' and codigo ~ '15 seconds' and codigo ~ 'quantidade < 30' and codigo ~ 'loja_id = p_loja_id'))
   ) as conferencia (migration, aplicada)
  order by migration;
