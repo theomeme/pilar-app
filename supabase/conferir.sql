@@ -79,6 +79,7 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       exists (select from colunas where nome = 'anuncios.loja_id')
       and exists (select from funcoes where nome = 'guardar_loja_dos_anuncios' and codigo ~ 'user_id = old.user_id')
       and exists (select from funcoes where nome = 'religar_anuncios_da_loja' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = new.id_externo')
+      and exists (select from funcoes where nome = 'trocar_loja_dos_anuncios' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = old.id_externo' and codigo ~ 'loja_id = new.id_externo')
       and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and codigo ~ 'loja_id'))
   ) as conferencia (migration, aplicada)
  order by migration;

@@ -126,13 +126,74 @@ describe.each([
     ]);
   });
 
+  it("trocar A, depois B, depois A solta e religa só os anúncios daquela loja", async () => {
+    const contaAna = await conectar(ana, "1001");
+    await importar(ana, contaAna, "MLB1");
+    const contaBeto = await conectar(beto, "1001");
+    await importar(beto, contaBeto, "MLB9");
+
+    expect(await ativosDaConta(ana, contaAna)).toBe(1);
+    expect(await anuncios(ana)).toEqual([
+      expect.objectContaining({ id_externo: "MLB1", conta_id: contaAna, loja_id: "1001" }),
+    ]);
+    expect(await anuncios(beto)).toEqual([
+      expect.objectContaining({ id_externo: "MLB9", conta_id: contaBeto, loja_id: "1001" }),
+    ]);
+
+    await banco.como(ana, "update contas_canal set id_externo = '2002' where user_id = $1", [ana]);
+    expect(await anuncios(ana)).toEqual([
+      expect.objectContaining({ id_externo: "MLB1", conta_id: null, loja_id: "1001" }),
+    ]);
+    expect(await ativosDaConta(ana, contaAna)).toBe(0);
+    expect(await anuncios(beto)).toEqual([
+      expect.objectContaining({ id_externo: "MLB9", conta_id: contaBeto, loja_id: "1001" }),
+    ]);
+
+    await importar(ana, contaAna, "MLB2");
+    expect(await anuncios(ana)).toEqual([
+      expect.objectContaining({ id_externo: "MLB1", conta_id: null, loja_id: "1001" }),
+      expect.objectContaining({ id_externo: "MLB2", conta_id: contaAna, loja_id: "2002" }),
+    ]);
+    expect(await ativosDaConta(ana, contaAna)).toBe(1);
+
+    await banco.como(ana, "update contas_canal set id_externo = '1001' where user_id = $1", [ana]);
+    expect(await anuncios(ana)).toEqual([
+      expect.objectContaining({ id_externo: "MLB1", conta_id: contaAna, loja_id: "1001" }),
+      expect.objectContaining({ id_externo: "MLB2", conta_id: null, loja_id: "2002" }),
+    ]);
+    expect(await ativosDaConta(ana, contaAna)).toBe(1);
+    expect(await anuncios(beto)).toEqual([
+      expect.objectContaining({ id_externo: "MLB9", conta_id: contaBeto, loja_id: "1001" }),
+    ]);
+    expect(await ativosDaConta(beto, contaBeto)).toBe(1);
+  });
+
+  it("na troca de loja, anúncio ainda ligado e sem loja herda a loja antiga e se solta", async () => {
+    const conta = await conectar(ana, "1001");
+    await importar(ana, conta, "MLB1");
+    await banco.conferir("update anuncios set loja_id = null where user_id = $1 and id_externo = 'MLB1'", [ana]);
+
+    await banco.como(ana, "update contas_canal set id_externo = '2002' where user_id = $1", [ana]);
+
+    expect(await anuncios(ana)).toEqual([
+      expect.objectContaining({ id_externo: "MLB1", conta_id: null, loja_id: "1001" }),
+    ]);
+    expect(await ativosDaConta(ana, conta)).toBe(0);
+  });
+
   it("o vendedor não chama as funções do gatilho, e o visitante também não", async () => {
     expect(await banco.conferir(`
       select has_function_privilege('authenticated', 'guardar_loja_dos_anuncios()', 'execute') as guarda_vendedor,
              has_function_privilege('anon', 'guardar_loja_dos_anuncios()', 'execute') as guarda_visitante,
              has_function_privilege('authenticated', 'religar_anuncios_da_loja()', 'execute') as religa_vendedor,
-             has_function_privilege('anon', 'religar_anuncios_da_loja()', 'execute') as religa_visitante`))
-      .toEqual([{ guarda_vendedor: false, guarda_visitante: false, religa_vendedor: false, religa_visitante: false }]);
+             has_function_privilege('anon', 'religar_anuncios_da_loja()', 'execute') as religa_visitante,
+             has_function_privilege('authenticated', 'trocar_loja_dos_anuncios()', 'execute') as troca_vendedor,
+             has_function_privilege('anon', 'trocar_loja_dos_anuncios()', 'execute') as troca_visitante`))
+      .toEqual([{
+        guarda_vendedor: false, guarda_visitante: false,
+        religa_vendedor: false, religa_visitante: false,
+        troca_vendedor: false, troca_visitante: false,
+      }]);
   });
 });
 
@@ -178,5 +239,26 @@ describe("anúncios que já estavam sem conta antes da 0019", () => {
       { id_externo: "MLB1", conta_id: nova, loja_id: "1001" },
       { id_externo: "MLB2", conta_id: null, loja_id: null },
     ]);
+  });
+
+  it("rodar a 0019 de novo não falha e não mexe nos vínculos", async () => {
+    const antes = await antigo.conferir(
+      "select user_id, id_externo, conta_id, loja_id from anuncios order by user_id, id_externo",
+    );
+
+    await expect(antigo.aplicar("0019_religar_anuncios_reconectar.sql")).resolves.toBeUndefined();
+
+    expect(await antigo.conferir(
+      "select user_id, id_externo, conta_id, loja_id from anuncios order by user_id, id_externo",
+    )).toEqual(antes);
+    expect(await antigo.conferir(`
+      select tgname from pg_trigger
+       where tgname in ('contas_canal_guardar_loja', 'contas_canal_religar_anuncios', 'contas_canal_trocar_loja_anuncios')
+       order by tgname`))
+      .toEqual([
+        { tgname: "contas_canal_guardar_loja" },
+        { tgname: "contas_canal_religar_anuncios" },
+        { tgname: "contas_canal_trocar_loja_anuncios" },
+      ]);
   });
 });

@@ -1,23 +1,28 @@
--- Religa os anúncios do Mercado Livre quando o vendedor reconecta a mesma loja.
+-- Religa os anúncios do Mercado Livre quando o vendedor reconecta a mesma loja
+-- ou troca de loja na mesma conta.
 --
 -- Desconectar apaga contas_canal e zera anuncios.conta_id. Os anúncios e as peças ficam.
 -- Sem a conta, Canais conta por conta_id e mostra zero, mesmo com os anúncios ainda no
 -- catálogo. A baixa da venda continua achando o anúncio pelo vendedor e pelo MLB.
 --
+-- Conectar outra loja sem desconectar atualiza a mesma linha de contas_canal. Sem soltar
+-- os anúncios da loja antiga, eles continuam ligados à conta, agora com a loja nova.
+--
 -- anuncios.loja_id guarda o id da loja no Mercado Livre. Sem isso, depois de desconectar
--- não dá para saber se o anúncio era desta loja ou de outra. Religa só o mesmo vendedor
--- e a mesma loja. Outro vendedor com o mesmo id de loja, ou outra loja do mesmo vendedor,
--- não herda esses anúncios.
+-- ou trocar de loja não dá para saber de quem era o anúncio. Religa só o mesmo vendedor
+-- e a mesma loja. Outro vendedor com o mesmo id de loja não herda esses anúncios.
 --
 -- A pausa automática estava prevista para esta migration. Este arquivo usa o 0019.
+--
+-- Pode rodar de novo: coluna, funções, gatilhos e o preenchimento da loja não duplicam nada.
 
 -- 1. A loja de cada anúncio ----------------------------------------------------------------------
 
 alter table anuncios
-  add column loja_id text; -- id da loja no Mercado Livre; nulo no Enjoei e no anúncio ainda sem loja
+  add column if not exists loja_id text; -- id da loja no Mercado Livre; nulo no Enjoei e no anúncio ainda sem loja
 
 comment on column anuncios.loja_id is
-  'Id da loja no Mercado Livre. Sobrevive ao desconectar, para religar o anúncio se a mesma loja voltar.';
+  'Id da loja no Mercado Livre. Sobrevive ao desconectar e à troca de loja, para religar o anúncio se a mesma loja voltar.';
 
 -- Os anúncios ainda ligados à conta herdam a loja dela.
 update anuncios a
@@ -35,7 +40,7 @@ update anuncios a
 
 -- O ON DELETE SET NULL limpa conta_id. A loja precisa estar no anúncio antes disso.
 -- security definer: o gatilho grava anuncios em nome do vendedor, e o filtro é o user_id da conta.
-create function guardar_loja_dos_anuncios() returns trigger
+create or replace function guardar_loja_dos_anuncios() returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -54,6 +59,7 @@ $$;
 
 revoke execute on function guardar_loja_dos_anuncios() from public, anon, authenticated;
 
+drop trigger if exists contas_canal_guardar_loja on contas_canal;
 create trigger contas_canal_guardar_loja
   before delete on contas_canal
   for each row
@@ -64,7 +70,7 @@ create trigger contas_canal_guardar_loja
 
 -- Só anúncio sem conta, do mesmo vendedor e da mesma loja. Anúncio já ligado não muda.
 -- Sem loja_id (desconectado antes desta migration) o anúncio espera a próxima importação.
-create function religar_anuncios_da_loja() returns trigger
+create or replace function religar_anuncios_da_loja() returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -84,13 +90,65 @@ $$;
 
 revoke execute on function religar_anuncios_da_loja() from public, anon, authenticated;
 
+drop trigger if exists contas_canal_religar_anuncios on contas_canal;
 create trigger contas_canal_religar_anuncios
   after insert on contas_canal
   for each row
   execute function religar_anuncios_da_loja();
 
 
--- 4. A importação também grava a loja ------------------------------------------------------------
+-- 4. Trocar de loja na mesma conta ---------------------------------------------------------------
+
+-- gravarContaMercadoLivre atualiza a linha quando o vendedor já está conectado. O insert
+-- acima não roda. Antes de soltar, o anúncio ainda ligado e sem loja herda a loja antiga:
+-- senão a troca deixaria o anúncio da loja anterior preso à conta nova.
+create or replace function trocar_loja_dos_anuncios() returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.canal = 'mercado_livre' then
+    if old.id_externo is not null then
+      update anuncios
+         set loja_id = old.id_externo
+       where user_id = new.user_id
+         and conta_id = new.id
+         and canal = 'mercado_livre'
+         and loja_id is null;
+
+      update anuncios
+         set conta_id = null
+       where user_id = new.user_id
+         and conta_id = new.id
+         and canal = 'mercado_livre'
+         and loja_id = old.id_externo;
+    end if;
+
+    if new.id_externo is not null then
+      update anuncios
+         set conta_id = new.id
+       where user_id = new.user_id
+         and canal = 'mercado_livre'
+         and loja_id = new.id_externo
+         and conta_id is null;
+    end if;
+  end if;
+  return null;
+end;
+$$;
+
+revoke execute on function trocar_loja_dos_anuncios() from public, anon, authenticated;
+
+drop trigger if exists contas_canal_trocar_loja_anuncios on contas_canal;
+create trigger contas_canal_trocar_loja_anuncios
+  after update of id_externo on contas_canal
+  for each row
+  when (old.id_externo is distinct from new.id_externo)
+  execute function trocar_loja_dos_anuncios();
+
+
+-- 5. A importação também grava a loja ------------------------------------------------------------
 
 create or replace function importar_anuncio_mercado_livre(
   p_conta_id uuid,
