@@ -31,7 +31,7 @@ Pré-condições:
 - **Entrar com o código.** Leia os 6 dígitos no e-mail do Mailpit. Num contexto novo, abra `/login`, clique em `Já tenho um código`, preencha `getByLabel("E-mail")` e `getByLabel("Código")` e clique em `Entrar`. A URL final é `/painel`. No contexto que pediu, só o código é necessário. Código errado mostra "Código errado. Confira o código do e-mail mais recente." e continua na tela; em outro contexto, "Código errado ou vencido. Confira o e-mail mais recente ou peça outro."
 - **Já entrou.** Logado, `pagina.goto(APP_URL + "/login")`. A URL final é `/painel`.
 - **Proteção.** Num contexto novo, `pagina.goto(APP_URL + "/pecas")`. A URL final é `/login`.
-- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça outro abaixo e use o código do novo e-mail, ou abra o link neste mesmo navegador."
+- **Link inválido.** `pagina.goto(APP_URL + "/auth/callback?code=invalido")`. A tela de login mostra "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu."
 - **Sair.** Logado, clique em `getByRole("button", { name: "Sair" })`. A URL vira `/login`, e `pagina.goto(APP_URL + "/painel")` volta para `/login`.
 - **Prova.** Screenshot e ARIA de `/login?enviado=1`, de `/acesso-confirmado` com a aba do pedido aberta, de `/painel` logado e de `/login` após Sair.
 
