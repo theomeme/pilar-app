@@ -251,6 +251,34 @@ describe.each([
     expect(await estoque(peca)).toBe(5);
   });
 
+  it.each([
+    ["trocar de loja e voltar", async () => {
+      await banco.como(ana, "update contas_canal set id_externo = '2002'");
+      await banco.como(ana, "update contas_canal set id_externo = '1001'");
+      return contaDaAna;
+    }],
+    ["reconectar e ligar a pausa antes da baixa", async () => {
+      await banco.como(ana, "delete from contas_canal");
+      const conta = await conectar(ana);
+      await banco.como(ana, "select configurar_sincronizacao(null, true)");
+      return conta;
+    }],
+  ])("%s não perde o corte desta loja", async (_, caminho) => {
+    const peca = await importar("MLB1", { quantidade: 5 });
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const ponto = "select vendas_desde::text as desde, vendas_conferidas_em::text as conferidas from ";
+    const [antes] = await banco.conferir<{ desde: string; conferidas: string }>(`${ponto} sincronizacao_conta`);
+
+    const conta = await caminho();
+    await banco.como(ana, "select ligar_baixa_vendas(false)");
+
+    expect(await banco.conferir(`${ponto} sincronizacao_conta`)).toEqual([antes]);
+    expect(await banco.conferir(`${ponto} ponto_baixa_loja`)).toEqual([antes]);
+    expect(await vender({ conta, em: new Date(Date.parse(antes.desde) - 1000).toISOString() })).toBe("antes_do_corte");
+    expect(await estoque(peca)).toBe(5);
+  });
+
   it("outra loja começa do zero e pode descontar a venda que a loja anterior ignorou", async () => {
     const peca = await importar("MLB1", { quantidade: 5 });
     await ligar(ana, false);

@@ -121,7 +121,8 @@ begin
     raise exception 'conta_nao_encontrada';
   end if;
 
-  -- Desconectar apagou a linha da conta. O ponto desta loja, se já houve baixa, volta com ela.
+  -- Desconectar apaga a linha da conta, e trocar de loja a limpa. O ponto de cada loja em que já
+  -- houve baixa continua guardado, sempre igual ao da linha enquanto a loja está conectada.
   if not p_desde_agora and v_loja is not null then
     select vendas_desde, vendas_conferidas_em
       into v_desde, v_conferida
@@ -140,8 +141,8 @@ begin
   )
   on conflict (conta_id) do update
      set vendas_ativas = true,
-         vendas_desde = case when p_desde_agora then now() else s.vendas_desde end,
-         vendas_conferidas_em = case when p_desde_agora then now() else s.vendas_conferidas_em end,
+         vendas_desde = excluded.vendas_desde,
+         vendas_conferidas_em = excluded.vendas_conferidas_em,
          atualizada_em = now()
    -- Uma aba antiga não pode mover o corte de uma baixa que já está ligada.
    where not s.vendas_ativas;
