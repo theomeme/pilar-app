@@ -21,24 +21,27 @@ vi.mock("../actions", () => ({
   venderNoEnjoei: vi.fn(async () => undefined),
 }));
 
-/** `falhas` troca a resposta de uma consulta pela que o cliente do Supabase devolve no erro. */
+/** `respostas` troca o que uma consulta devolve. */
 function clienteComPeca(
   peca: Record<string, unknown> | null,
-  falhas: Partial<Record<"peca" | "pedidos", object>> = {},
+  respostas: Partial<Record<"peca" | "pedidos" | "vendaMercadoLivre", object>> = {},
 ) {
-  const pedidos = {
-    eq: vi.fn(() => pedidos),
-    order: vi.fn(() => pedidos),
-    limit: vi.fn(() => pedidos),
-    maybeSingle: vi.fn(async () => falhas.pedidos ?? { data: null }),
+  // A venda do Enjoei procura por um anúncio, e a do Mercado Livre, por uma lista deles.
+  const pedidos = (resposta: object = { data: null }) => {
+    const consulta = { order: vi.fn(() => consulta), limit: vi.fn(() => consulta), maybeSingle: vi.fn(async () => resposta) };
+    return consulta;
   };
+  const vendasMercadoLivre = vi.fn<(coluna: string, anuncios: string[]) => object>(() => pedidos(respostas.vendaMercadoLivre));
   return {
+    vendasMercadoLivre,
     from: vi.fn((tabela) => {
-      if (tabela === "pedidos") return { select: vi.fn(() => pedidos) };
+      if (tabela === "pedidos") {
+        return { select: vi.fn(() => ({ eq: vi.fn(() => pedidos(respostas.pedidos)), in: vendasMercadoLivre })) };
+      }
       return {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => falhas.peca ?? { data: peca }),
+            maybeSingle: vi.fn(async () => respostas.peca ?? { data: peca }),
           })),
         })),
       };
@@ -187,5 +190,50 @@ describe("Ficha da peça", () => {
     expect(venda.getByText("Preço anunciado").nextElementSibling).toHaveTextContent("R$ 210,00");
     expect(screen.getByRole("heading", { name: "Jaqueta jeans" })).toBeInTheDocument();
     expect(screen.getByText("Pausado")).toBeInTheDocument();
+  });
+
+  describe("última venda no Mercado Livre", () => {
+    const importada = { ...pecaBase, anuncios: [{ id: "anuncio-1", canal: "mercado_livre", url: null, status: "ativo" }] };
+    const venda = { quantidade: 2, vendido_em: "2026-12-29T01:30:00Z", cancelado_em: null };
+    const secao = () => screen.queryByRole("region", { name: "Venda no Mercado Livre" });
+
+    async function abrir(respostas: Parameters<typeof clienteComPeca>[1], peca: Record<string, unknown> = importada) {
+      const cliente = clienteComPeca(peca, respostas);
+      createClient.mockResolvedValue(cliente);
+      const { default: PecaPage } = await import("./page");
+      return { cliente, ...render(await PecaPage({ params: Promise.resolve({ id: "peca-1" }) })) };
+    }
+
+    it("mostra a quantidade e a data, no horário de São Paulo", async () => {
+      const { cliente } = await abrir({ vendaMercadoLivre: { data: venda } });
+
+      expect(secao()).toHaveTextContent("Última venda: 2 unidades, em 28 de dezembro de 2026.");
+      expect(secao()).not.toHaveTextContent("cancelada");
+      expect(cliente.vendasMercadoLivre).toHaveBeenCalledExactlyOnceWith("anuncio_id", ["anuncio-1"]);
+    });
+
+    it("diz quando a venda foi cancelada", async () => {
+      await abrir({ vendaMercadoLivre: { data: { ...venda, cancelado_em: "2026-12-29T12:00:00Z" } } });
+
+      expect(secao()).toHaveTextContent("Última venda: 2 unidades, em 28 de dezembro de 2026 (cancelada).");
+    });
+
+    it("sem venda, não ocupa espaço na ficha", async () => {
+      await abrir({});
+
+      expect(secao()).not.toBeInTheDocument();
+    });
+
+    it("se a consulta falha, avisa em vez de parecer que nunca vendeu", async () => {
+      await abrir({ vendaMercadoLivre: semResposta });
+
+      expect(within(secao()!).getByRole("alert")).toHaveTextContent("Não foi possível carregar a venda. Tente novamente.");
+    });
+
+    it("sem anúncio importado, nem consulta", async () => {
+      const { cliente } = await abrir({}, { ...pecaBase, anuncios: [] });
+
+      expect(cliente.vendasMercadoLivre).not.toHaveBeenCalled();
+    });
   });
 });

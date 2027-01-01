@@ -61,3 +61,45 @@ describe("cookie de sessão", () => {
     expect(resposta.cookies.get(COOKIE)).toMatchObject({ httpOnly: true, secure: true });
   });
 });
+
+describe("quem entra sem sessão", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://pilar.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  async function semSessao(caminho: string) {
+    const { updateSession } = await import("./middleware");
+    return (await updateSession(new NextRequest(`https://pilar.test${caminho}`, { method: "POST" }))).headers.get("location");
+  }
+
+  // O Mercado Livre espera 500 ms pela resposta, então o caminho até a rota não pode consultar nada.
+  it.each([
+    "/api/sincronizacao/processar",
+    "/api/integracoes/mercadolivre/notificacoes",
+  ])("%s passa sem consulta nenhuma: quem confere a chamada é a rota", async (caminho) => {
+    const rede = vi.fn();
+    vi.stubGlobal("fetch", rede);
+
+    expect(await semSessao(caminho)).toBeNull();
+    expect(rede).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/api/sincronizacao/processar/outra",
+    "/api/sincronizacao/processar2",
+    "/api/sincronizacao",
+    "/api/integracoes/mercadolivre/conectar",
+    "/api/integracoes/mercadolivre/notificacoes/outra",
+    "/api/integracoes/mercadolivre/notificacoes2",
+    "/api/integracoes/mercadolivre",
+    "/canais",
+  ])("%s continua pedindo login", async (caminho) => {
+    expect(await semSessao(caminho)).toBe("https://pilar.test/login");
+  });
+});

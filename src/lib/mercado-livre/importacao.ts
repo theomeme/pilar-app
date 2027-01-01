@@ -17,6 +17,8 @@ export const ERRO_RECONECTAR = "Conecte o Mercado Livre de novo.";
 
 const GRAVACOES_POR_VEZ = 10;
 
+const segundos = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
 type Gravacao = "criado" | "atualizado" | "ignorado" | "falhou";
 
 async function gravarAnuncio(
@@ -33,6 +35,7 @@ async function gravarAnuncio(
     p_preco_centavos: anuncio.precoCentavos,
     p_quantidade: anuncio.quantidade,
     p_status: anuncio.status,
+    p_foto_url: anuncio.fotoUrl,
   });
   if (error) {
     codigosDeErro.add(error.code || "sem código");
@@ -56,6 +59,7 @@ export async function importarAnunciosMercadoLivre(
     return { ok: false, erro: token.motivo === "ausente" ? ERRO_SEM_CONTA : ERRO_RECONECTAR };
   }
 
+  const inicioBusca = Date.now();
   let busca: Awaited<ReturnType<typeof buscarAnunciosDoVendedor>>;
   try {
     // Busca tudo antes de gravar: se a API falhar, o estoque existente permanece.
@@ -64,6 +68,7 @@ export async function importarAnunciosMercadoLivre(
     return { ok: false, erro: ERRO_IMPORTACAO };
   }
 
+  const inicioGravacao = Date.now();
   const { encontrados, anuncios } = busca;
   const total: Record<Gravacao, number> = { criado: 0, atualizado: 0, ignorado: 0, falhou: 0 };
   const codigosDeErro = new Set<string>();
@@ -75,6 +80,12 @@ export async function importarAnunciosMercadoLivre(
     );
     for (const gravacao of gravacoes) total[gravacao] += 1;
   }
+
+  // Sem isto, só dá para saber o tempo e se faltou anúncio importando com o cronômetro na mão.
+  console.info(
+    `Importação do Mercado Livre: ${busca.total} anúncios na conta, ${encontrados} encontrados, ${total.criado} novos, ${total.atualizado} atualizados, ${total.ignorado} encerrados. ` +
+      `Busca em ${segundos(inicioGravacao - inicioBusca)}, gravação em ${segundos(Date.now() - inicioGravacao)}.`,
+  );
 
   const semDados = encontrados - anuncios.length;
   const deFora = semDados + total.falhou;

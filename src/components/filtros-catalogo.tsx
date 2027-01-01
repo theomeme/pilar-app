@@ -1,11 +1,24 @@
 "use client";
 
-import { Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { FormEvent } from "react";
+import type { ComponentProps, FormEvent } from "react";
 import { CANAIS, nomeCanal } from "@/lib/anuncio";
 import { lerFiltros, STATUS_CATALOGO, TAMANHOS, urlPecas, type FiltrosPecas } from "@/lib/filtros-pecas";
 import { botao, botaoSecundario, campo } from "./estilos";
+
+/**
+ * O Safari ignora a altura mínima e o espaço interno do seletor nativo, que saía com metade
+ * da altura dos outros campos. Sem a aparência do sistema, ele segue as classes, e a seta é nossa.
+ */
+function Seletor({ moldura = "", className, ...atributos }: ComponentProps<"select"> & { moldura?: string }) {
+  return (
+    <span className={`relative block min-w-0 ${moldura}`}>
+      <select {...atributos} className={`w-full appearance-none ${className}`} />
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2" aria-hidden="true" />
+    </span>
+  );
+}
 
 export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
   const router = useRouter();
@@ -36,7 +49,7 @@ export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
           className={`${campo} h-12 w-full pl-11 md:h-11`}
         />
       </label>
-      <select
+      <Seletor
         name="canal"
         aria-label="Canal de venda"
         defaultValue={filtros.canal}
@@ -45,29 +58,30 @@ export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
           if (mobile instanceof HTMLSelectElement) mobile.value = evento.currentTarget.value;
           evento.currentTarget.form?.requestSubmit();
         }}
-        className={`${campo} ml-auto hidden min-w-44 md:block`}
+        moldura="ml-auto hidden min-w-50 md:block"
+        className={`${campo} pr-10`}
       >
         <option value="">Todos os canais</option>
         {CANAIS.map((canal) => <option value={canal} key={canal}>{nomeCanal(canal)}</option>)}
-      </select>
+      </Seletor>
       <details className="relative">
         <summary className={`${botaoSecundario} size-12 px-0 md:h-11 md:w-auto md:px-4`} aria-label="Filtros">
-          <SlidersHorizontal className="size-5" aria-hidden="true" />
+          <SlidersHorizontal className="size-5 shrink-0" aria-hidden="true" />
           <span className="hidden md:inline">Filtros</span>
         </summary>
         <div className="absolute top-full right-0 z-10 mt-2 grid w-[min(290px,calc(100vw-32px))] gap-3 rounded-xl border border-borda bg-superficie p-4 shadow-lg">
           <label className="grid gap-1 text-sm font-semibold">
             Status
-            <select name="status" defaultValue={filtros.status} className={campo}>
+            <Seletor name="status" defaultValue={filtros.status} className={`${campo} pr-10`}>
               {STATUS_CATALOGO.map(({ valor, rotulo }) => <option value={valor} key={valor}>{rotulo}</option>)}
-            </select>
+            </Seletor>
           </label>
           <label className="grid gap-1 text-sm font-semibold md:hidden">
             Canal
-            <select
+            <Seletor
               name="canal-mobile"
               defaultValue={filtros.canal}
-              className={campo}
+              className={`${campo} pr-10`}
               onChange={(evento) => {
                 const desktop = evento.currentTarget.form?.elements.namedItem("canal");
                 if (desktop instanceof HTMLSelectElement) desktop.value = evento.currentTarget.value;
@@ -75,14 +89,14 @@ export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
             >
               <option value="">Todos os canais</option>
               {CANAIS.map((canal) => <option value={canal} key={canal}>{nomeCanal(canal)}</option>)}
-            </select>
+            </Seletor>
           </label>
           <label className="grid gap-1 text-sm font-semibold">
             Ordenar por
-            <select name="ordem" defaultValue={filtros.ordem} className={campo}>
+            <Seletor name="ordem" defaultValue={filtros.ordem} className={`${campo} pr-10`}>
               <option value="recentes">Mais recentes</option>
               <option value="titulo">Título de A a Z</option>
-            </select>
+            </Seletor>
           </label>
           <button type="submit" className={botao}>Aplicar filtros</button>
         </div>
@@ -95,15 +109,16 @@ export function FiltrosCatalogo({ filtros }: { filtros: FiltrosPecas }) {
 export function OrdenarPecas({ filtros }: { filtros: FiltrosPecas }) {
   const router = useRouter();
   return (
-    <select
+    <Seletor
       aria-label="Ordenar peças"
       value={filtros.ordem}
       onChange={(evento) => router.push(urlPecas({ ...filtros, ordem: evento.target.value === "titulo" ? "titulo" : "recentes", pagina: 1 }))}
-      className="max-w-[52%] py-2 text-sm font-bold text-destaque"
+      moldura="max-w-[60%] text-destaque"
+      className="min-h-11 pr-9 text-sm font-bold pointer-coarse:text-base"
     >
       <option value="recentes">Mais recentes</option>
       <option value="titulo">Título de A a Z</option>
-    </select>
+    </Seletor>
   );
 }
 
@@ -112,14 +127,15 @@ export function TamanhoPagina({ filtros }: { filtros: FiltrosPecas }) {
   return (
     <label className="hidden items-center gap-3 whitespace-nowrap md:flex">
       Itens por página
-      <select
+      <Seletor
         aria-label="Itens por página"
         value={filtros.tamanho}
         onChange={(evento) => router.push(urlPecas({ ...filtros, tamanho: Number(evento.target.value), pagina: 1 }))}
-        className="min-h-9 px-2 font-bold text-tinta"
+        moldura="text-tinta"
+        className="min-h-9 pr-9 pl-2 font-bold"
       >
         {TAMANHOS.map((tamanho) => <option key={tamanho}>{tamanho}</option>)}
-      </select>
+      </Seletor>
     </label>
   );
 }

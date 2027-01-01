@@ -40,7 +40,7 @@ export default async function PecasPage({
         <nav className="order-2 mt-4 flex flex-wrap items-center gap-2 md:order-1 md:mt-0 md:min-h-[61px] md:gap-6 md:border-b md:border-borda md:px-6" aria-label="Status do estoque">
           {STATUS_CATALOGO.map(({ valor, rotulo }, indice) => {
             const ativo = valor === filtros.status;
-            const classeAtiva = ativo ? "border-transparent bg-nevoa md:border-primaria md:bg-transparent" : "border-contorno bg-superficie md:border-transparent md:bg-transparent";
+            const classeAtiva = ativo ? "border-transparent bg-selecao text-destaque md:border-primaria md:bg-transparent" : "border-contorno bg-superficie text-suave md:border-transparent md:bg-transparent";
             return (
               <Link
                 key={valor}
@@ -48,9 +48,9 @@ export default async function PecasPage({
                 className={`min-h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold hover:text-destaque sm:px-3 md:min-h-[61px] md:gap-3 md:rounded-none md:border-0 md:border-b-2 md:px-0 md:text-sm ${classeAtiva} ${valor === "sem-preco" && !ativo ? "hidden md:inline-flex" : "inline-flex"}`}
                 aria-current={ativo ? "page" : undefined}
               >
-                {ativo && <Check className="size-3.5 text-destaque md:hidden" aria-hidden="true" />}
+                {ativo && <Check className="size-3.5 md:hidden" aria-hidden="true" />}
                 {rotulo}
-                <span className="hidden rounded-full bg-nevoa px-2 py-0.5 text-xs text-suave md:inline">
+                <span className={`hidden rounded-full px-2 py-0.5 text-xs md:inline ${ativo ? "bg-selecao" : "bg-nevoa text-suave"}`}>
                   {contagens[indice].count ?? "–"}
                 </span>
               </Link>
@@ -102,7 +102,7 @@ export default async function PecasPage({
                       href={urlPecas({ ...filtros, pagina })}
                       aria-label={`Página ${pagina}`}
                       aria-current={pagina === filtros.pagina ? "page" : undefined}
-                      className="grid size-8 place-items-center rounded-full font-semibold hover:bg-nevoa aria-[current=page]:bg-nevoa aria-[current=page]:text-destaque"
+                      className="grid size-8 place-items-center rounded-full font-semibold hover:bg-nevoa aria-[current=page]:bg-selecao aria-[current=page]:text-destaque"
                     >
                       {pagina}
                     </Link>

@@ -24,6 +24,13 @@ export const MENSAGEM_CODIGO_RECUSADO =
 export const MENSAGEM_CODIGO_TENTATIVAS =
   "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo, ou use o link do e-mail.";
 export const MENSAGEM_CODIGO_FALHA = "Não foi possível conferir o código. Tente de novo.";
+export const MENSAGEM_CODIGO_INDISPONIVEL =
+  "O acesso por código não está disponível. Use o link do e-mail.";
+
+/** Só o valor `1` liga o código. Qualquer outro valor, ou a ausência, deixa o login só com o link. */
+export function loginComCodigo(): boolean {
+  return process.env.LOGIN_COM_CODIGO === "1";
+}
 
 export type ErroAuth = {
   message?: string;
@@ -36,8 +43,11 @@ export type FalhaEnvio = "espera" | "limite" | "falha";
 export type FalhaCallback = "navegador" | "link";
 export type FalhaCodigo = "errado" | "vencido" | "recusado" | "tentativas" | "falha";
 
-export function mensagemLinkEnviado(email: string): string {
-  return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador ou digite o código.`;
+export function mensagemLinkEnviado(email: string, comCodigo = false): string {
+  if (comCodigo) {
+    return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador ou digite o código.`;
+  }
+  return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador.`;
 }
 
 export function mensagemErroLogin(erro: string | undefined): string | null {
@@ -66,7 +76,8 @@ export function emailDoCookie(valor: string | undefined): string {
  * `over_email_send_rate_limit`. A espera de ~60 s por endereço volta como
  * "For security purposes, you can only request this after N seconds"; o teto
  * por hora volta como "email rate limit exceeded". Sem a mensagem, o código
- * sozinho cai no limite por hora.
+ * sozinho cai no limite por hora. O `over_request_rate_limit` conta os pedidos por
+ * IP, e a chamada sai do servidor: vários vendedores podem chegar nele juntos.
  */
 export function classificarErroEnvio(erro: ErroAuth): FalhaEnvio {
   const mensagem = erro.message ?? "";
@@ -75,6 +86,7 @@ export function classificarErroEnvio(erro: ErroAuth): FalhaEnvio {
 
   if (
     erro.code === "over_email_send_rate_limit" ||
+    erro.code === "over_request_rate_limit" ||
     /email rate limit exceeded/i.test(mensagem)
   ) {
     return "limite";

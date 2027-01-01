@@ -55,12 +55,14 @@ function lojaCom(...api: Parameters<typeof apiFalsa>) {
 
 describe("importação do Mercado Livre", () => {
   let log: MockInstance<typeof console.error>;
+  let resumo: MockInstance<typeof console.info>;
 
   beforeEach(() => {
     process.env.ML_TOKEN_KEY = randomBytes(32).toString("base64");
     vi.stubEnv("ML_MOCK", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
     log = vi.spyOn(console, "error").mockImplementation(() => {});
+    resumo = vi.spyOn(console, "info").mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -110,7 +112,24 @@ describe("importação do Mercado Livre", () => {
       atualizados: 0,
     });
     expect(new Set(memoria.rpcs.map((r) => r.p_id_externo)).size).toBe(417);
+    expect(memoria.rpcs.find((r) => r.p_id_externo === "MLB417")).toMatchObject({
+      p_foto_url: "https://http2.mlstatic.com/D_MLB417-I.jpg",
+    });
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("registra no log quantos anúncios a conta tem, quantos vieram e o tempo, sem título nem token", async () => {
+    // O Mercado Livre diz que são 3, mas a busca só traz 2 diferentes.
+    lojaCom([itemFalso(1), itemFalso(2, { status: "closed" })], ["MLB1", "MLB2", "MLB2"]);
+
+    await importarAnunciosMercadoLivre(clienteImportacao().client as never, "user-1");
+
+    expect(resumo).toHaveBeenCalledTimes(1);
+    const linha = resumo.mock.calls[0].join(" ");
+    expect(linha).toMatch(
+      /3 anúncios na conta, 2 encontrados, 1 novos, 0 atualizados, 1 encerrados\. Busca em \d+\.\d s, gravação em \d+\.\d s\./,
+    );
+    expect(linha).not.toMatch(/token|Peça/i);
   });
 
   it("na reimportação conta os anúncios atualizados", async () => {
@@ -240,12 +259,12 @@ describe("importação do Mercado Livre", () => {
       maybeSingle: vi.fn(async () => (falha === "a leitura da conta" ? { data: null, error } : { data: conta, error: null })),
       then: (resolve: (valor: object) => unknown) => Promise.resolve({ data: null, error }).then(resolve),
     };
-    const client = { from: vi.fn(() => consulta), rpc: vi.fn() };
+    const client = { from: vi.fn(() => consulta), rpc: vi.fn(async () => ({ data: true, error: null })) };
 
     await expect(importarAnunciosMercadoLivre(client as never, "user-1")).resolves.toEqual({
       ok: false,
       erro: "Não foi possível importar os anúncios. Tente de novo.",
     });
-    expect(client.rpc).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalledWith("importar_anuncio_mercado_livre", expect.anything());
   });
 });

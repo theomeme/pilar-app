@@ -1,40 +1,50 @@
 "use client";
 
 import { Bell, ExternalLink } from "lucide-react";
-import { useActionState, useId } from "react";
-import type { EstadoPausa } from "@/app/(app)/actions";
+import Link from "next/link";
+import { useActionState, useId, type ReactNode } from "react";
+import type { EstadoAviso } from "@/app/(app)/actions";
 import { nomeCanal } from "@/lib/anuncio";
-import type { PausaPendente } from "@/lib/pausas";
+import type { AvisosDeVenda } from "@/lib/avisos-venda";
+import type { PausasPendentes } from "@/lib/pausas";
 import { botaoSecundario, linkAcao, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
+import { MenuDoTopo } from "./menu-do-topo";
 
-type ConfirmarPausa = (anuncioId: string) => Promise<EstadoPausa>;
+type Confirmar = (id: string) => Promise<EstadoAviso>;
 
 const painel = "absolute top-full z-10 rounded-lg border border-borda bg-superficie shadow-sm";
 
-function ItemPausa({ pausa, confirmarPausa }: { pausa: PausaPendente; confirmarPausa: ConfirmarPausa }) {
+const dataVenda = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
+
+/** `link` recebe o id do título, para o leitor de tela dizer de qual peça é cada link. */
+function Aviso({ canal, titulo, detalhe, texto, link, botao, confirmar }: {
+  canal: string;
+  titulo: string;
+  detalhe?: string;
+  texto?: string;
+  link: (idTitulo: string) => ReactNode;
+  botao: string;
+  confirmar: () => Promise<EstadoAviso>;
+}) {
   const idTitulo = useId();
-  const [estado, enviar, enviando] = useActionState(() => confirmarPausa(pausa.anuncioId), undefined);
+  const [estado, enviar, enviando] = useActionState(confirmar, undefined);
 
   return (
     <li className="py-4 last:pb-0">
       <div className="flex items-start gap-3">
-        <IdentidadeCanal canal={pausa.canal} />
+        <IdentidadeCanal canal={canal} />
         <div id={idTitulo} className="min-w-0 flex-1">
-          <p className="text-sm font-bold break-words">{pausa.titulo}</p>
-          <p className="text-xs text-suave">{nomeCanal(pausa.canal)}</p>
+          <p className="text-sm font-bold break-words">{titulo}</p>
+          <p className="text-xs text-suave">{[nomeCanal(canal), detalhe].filter(Boolean).join(" · ")}</p>
         </div>
       </div>
+      {texto && <p className="mt-2 text-sm">{texto}</p>}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {pausa.url && (
-          <a href={pausa.url} target="_blank" rel="noreferrer" aria-describedby={idTitulo} className={`${linkAcao} min-h-11`}>
-            Abrir anúncio
-            <ExternalLink size={15} aria-hidden="true" />
-          </a>
-        )}
+        {link(idTitulo)}
         <form action={enviar} className="ml-auto">
           <button type="submit" disabled={enviando} aria-describedby={idTitulo} className={botaoSecundario}>
-            {enviando ? "Salvando..." : "Já pausei"}
+            {enviando ? "Salvando..." : botao}
           </button>
         </form>
       </div>
@@ -43,18 +53,47 @@ function ItemPausa({ pausa, confirmarPausa }: { pausa: PausaPendente; confirmarP
   );
 }
 
-export function Notificacoes({ pausas, confirmarPausa }: {
-  pausas: PausaPendente[] | null;
-  confirmarPausa: ConfirmarPausa;
+function Grupo({ rotulo, titulo, descricao, total, children }: {
+  rotulo: string;
+  titulo: string;
+  descricao?: string;
+  total: number;
+  children: ReactNode[];
 }) {
-  const total = pausas?.length ?? 0;
+  return (
+    <section aria-label={rotulo} className="not-first:mt-4 not-first:border-t not-first:border-borda not-first:pt-4">
+      <p className="font-bold">{titulo}</p>
+      {descricao && <p className={`mt-1 ${textoSuave}`}>{descricao}</p>}
+      <ul className="mt-1 divide-y divide-borda">{children}</ul>
+      {total > children.length && (
+        <p className={`mt-4 border-t border-borda pt-4 ${textoSuave}`}>
+          Mostrando {children.length} de {total}. Os próximos aparecem conforme você confirma.
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa }: {
+  vendas: AvisosDeVenda | null;
+  pausas: PausasPendentes | null;
+  confirmarVenda: Confirmar;
+  confirmarPausa: Confirmar;
+}) {
+  const totalVendas = vendas?.total ?? 0;
+  const totalPausas = pausas?.total ?? 0;
+  const total = totalVendas + totalPausas;
+  const pendencias = [
+    totalVendas > 0 && `${totalVendas} ${totalVendas === 1 ? "venda" : "vendas"} para conferir`,
+    totalPausas > 0 && `${totalPausas} ${totalPausas === 1 ? "anúncio" : "anúncios"} para pausar`,
+  ].filter(Boolean).join(" e ");
 
   return (
     // Com pendências, no celular o painel se alinha ao cabeçalho para caber na tela.
-    <details className={total ? "md:relative" : "relative"}>
+    <MenuDoTopo className={total ? "md:relative" : "relative"}>
       <summary
         className="relative grid min-h-11 min-w-10 place-items-center text-destaque"
-        aria-label={total ? `Notificações: ${total} ${total === 1 ? "anúncio" : "anúncios"} para pausar` : "Notificações"}
+        aria-label={pendencias ? `Notificações: ${pendencias}` : "Notificações"}
       >
         <Bell size={21} aria-hidden="true" />
         {total > 0 && (
@@ -63,21 +102,65 @@ export function Notificacoes({ pausas, confirmarPausa }: {
           </span>
         )}
       </summary>
-      {pausas && total > 0 ? (
-        <section aria-label="Anúncios para pausar" className={`${painel} inset-x-4 max-h-[70dvh] overflow-y-auto p-4 md:inset-x-auto md:right-0 md:w-96`}>
-          <p className="font-bold">Pause {total === 1 ? "este anúncio" : "estes anúncios"}</p>
-          <p className={`mt-1 ${textoSuave}`}>A peça está sem estoque, mas o anúncio continua ativo.</p>
-          <ul className="mt-1 divide-y divide-borda">
-            {pausas.map((pausa) => (
-              <ItemPausa key={pausa.anuncioId} pausa={pausa} confirmarPausa={confirmarPausa} />
-            ))}
-          </ul>
-        </section>
+      {total > 0 ? (
+        <div className={`${painel} inset-x-4 max-h-[70dvh] overflow-y-auto p-4 md:inset-x-auto md:right-0 md:w-96`}>
+          {vendas && totalVendas > 0 && (
+            <Grupo
+              rotulo="Vendas para conferir"
+              titulo={`Confira ${totalVendas === 1 ? "esta venda" : "estas vendas"}`}
+              total={totalVendas}
+            >
+              {vendas.lista.map(({ eventoId, pecaId, titulo, vendidoEm, texto }) => (
+                <Aviso
+                  key={eventoId}
+                  canal="mercado_livre"
+                  titulo={titulo}
+                  detalhe={dataVenda.format(new Date(vendidoEm))}
+                  texto={texto}
+                  link={(idTitulo) => pecaId && (
+                    <Link href={`/pecas/${pecaId}`} aria-describedby={idTitulo} className={`${linkAcao} min-h-11`}>Abrir peça</Link>
+                  )}
+                  botao="Entendi"
+                  confirmar={() => confirmarVenda(eventoId)}
+                />
+              ))}
+            </Grupo>
+          )}
+          {pausas && totalPausas > 0 && (
+            <Grupo
+              rotulo="Anúncios para pausar"
+              titulo={`Pause ${totalPausas === 1 ? "este anúncio" : "estes anúncios"}`}
+              descricao="A peça está sem estoque, mas o anúncio continua ativo."
+              total={totalPausas}
+            >
+              {pausas.lista.map(({ anuncioId, titulo, canal, url }) => (
+                <Aviso
+                  key={anuncioId}
+                  canal={canal}
+                  titulo={titulo}
+                  link={(idTitulo) => url && (
+                    <a href={url} target="_blank" rel="noreferrer" aria-describedby={idTitulo} className={`${linkAcao} min-h-11`}>
+                      Abrir anúncio
+                      <ExternalLink size={15} aria-hidden="true" />
+                    </a>
+                  )}
+                  botao="Já pausei"
+                  confirmar={() => confirmarPausa(anuncioId)}
+                />
+              ))}
+            </Grupo>
+          )}
+          {!(vendas && pausas) && (
+            <p className={`mt-4 border-t border-borda pt-4 ${textoSuave}`}>
+              Não foi possível carregar todos os avisos. Recarregue a página.
+            </p>
+          )}
+        </div>
       ) : (
         <p className={`${painel} right-0 w-52 p-4 text-sm`}>
-          {pausas ? "Nenhuma notificação nova." : "Não foi possível carregar os avisos. Recarregue a página."}
+          {vendas && pausas ? "Nenhuma notificação nova." : "Não foi possível carregar os avisos. Recarregue a página."}
         </p>
       )}
-    </details>
+    </MenuDoTopo>
   );
 }

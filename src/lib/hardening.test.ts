@@ -44,6 +44,7 @@ describe("headers de segurança", () => {
     expect(headers["Strict-Transport-Security"]).toMatch(/max-age=\d+/);
     expect(headers["Content-Security-Policy"]).toContain("default-src 'self'");
     expect(headers["Content-Security-Policy"]).toContain("https://*.supabase.co");
+    expect(headers["Content-Security-Policy"]).toContain("img-src 'self' data: blob: https://*.mlstatic.com;");
     expect(headers["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
   });
 

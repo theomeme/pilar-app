@@ -8,7 +8,7 @@ import { nomeCanal, nomeStatusAnuncio } from "@/lib/anuncio";
 import { reais } from "@/lib/dinheiro";
 import { lerFiltros } from "@/lib/filtros-pecas";
 import { candidatas, preverJuncao, type AnuncioDaJuncao, type PecaDaJuncao } from "@/lib/juncao";
-import { unidades } from "@/lib/pecas";
+import { fotoDaPeca, unidades } from "@/lib/pecas";
 import { createClient } from "@/lib/supabase/server";
 import { juntarPecas } from "./actions";
 
@@ -98,7 +98,7 @@ async function Escolha({ supabase, peca, busca }: { supabase: Cliente; peca: Pec
             {resultado.pecas.map((candidata) => (
               <li key={candidata.id}>
                 <Link href={`/pecas/${peca.id}/juntar?com=${candidata.id}`} className="flex min-h-[72px] items-center gap-3 py-3 hover:text-destaque">
-                  <MiniaturaPeca />
+                  <MiniaturaPeca foto={fotoDaPeca(candidata.anuncios)} />
                   <span className="min-w-0 flex-1">
                     <strong className="block break-words text-sm">{candidata.titulo}</strong>
                     <span className="mt-0.5 block text-xs text-suave">

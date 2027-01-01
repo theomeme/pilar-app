@@ -1,6 +1,6 @@
 import type { Canal } from "./anuncio";
 
-export const CAMPOS_PECA = "id, titulo, sku, quantidade, custo_centavos, anuncios(canal, status, preco_centavos, atualizado_em)";
+export const CAMPOS_PECA = "id, titulo, sku, quantidade, custo_centavos, anuncios(canal, status, preco_centavos, foto_url, atualizado_em)";
 
 export type PecaCatalogo = {
   id: string;
@@ -12,9 +12,15 @@ export type PecaCatalogo = {
     canal: Canal;
     status: string;
     preco_centavos: number | null;
+    foto_url: string | null;
     atualizado_em: string;
   }[];
 };
+
+/** Só o Mercado Livre manda foto. Sem ela, a tela mostra um ícone. */
+export function fotoDaPeca(anuncios: { foto_url: string | null }[]): string | null {
+  return anuncios.find(({ foto_url }) => foto_url)?.foto_url ?? null;
+}
 
 export function precoDaPeca(anuncios: PecaCatalogo["anuncios"]): number | null {
   const comPreco = anuncios.filter((anuncio) => anuncio.preco_centavos !== null);

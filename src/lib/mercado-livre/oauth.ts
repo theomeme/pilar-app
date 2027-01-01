@@ -12,6 +12,9 @@ export const URL_AUTORIZACAO_ML = "https://auth.mercadolivre.com.br/authorizatio
 export const URL_TOKEN_ML = "https://api.mercadolibre.com/oauth/token";
 export const URL_USUARIO_ML = "https://api.mercadolibre.com/users/me";
 
+// Bem menos que os 30 segundos da reserva de renovação: ela não pode vencer com o pedido em curso.
+const TEMPO_LIMITE_TOKEN_MS = 10_000;
+
 export type PedidoOauth = {
   state: string;
   code_verifier: string;
@@ -157,6 +160,7 @@ async function postToken(campos: Record<string, string>): Promise<TokensMl> {
       "content-type": "application/x-www-form-urlencoded",
     },
     body: corpo,
+    signal: AbortSignal.timeout(TEMPO_LIMITE_TOKEN_MS),
   });
   const json = await lerJson(resposta);
   if (!resposta.ok) throw new ErroMercadoLivre(codigoErro(json, "falha"));

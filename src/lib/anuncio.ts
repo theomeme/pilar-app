@@ -1,6 +1,12 @@
 export const CANAIS = ["mercado_livre", "amazon", "enjoei"] as const;
 export type Canal = (typeof CANAIS)[number];
 
+/** Ordena por canal como em CANAIS. O banco devolve os anúncios em qualquer ordem. */
+export function porCanal(a: { canal: string }, b: { canal: string }): number {
+  const ordem: readonly string[] = CANAIS;
+  return ordem.indexOf(a.canal) - ordem.indexOf(b.canal);
+}
+
 export const STATUS_ANUNCIO = ["ativo", "pausado", "encerrado"] as const;
 export type StatusAnuncio = (typeof STATUS_ANUNCIO)[number];
 

@@ -5,6 +5,8 @@ import { ErroMercadoLivre, renovarTokens, type TokensMl } from "./oauth";
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
 const FOLGA_RENOVACAO_MS = 5 * 60 * 1000;
+const ESPERA_RENOVACAO_MS = 5_000;
+const INTERVALO_RENOVACAO_MS = 500;
 
 export type ContaMercadoLivre = {
   id: string;
@@ -19,8 +21,6 @@ export type ContaMercadoLivre = {
 export type TokenValido =
   | { ok: true; accessToken: string; contaId: string; idExterno: string }
   | { ok: false; motivo: "ausente" | "reconectar" };
-
-const renovacoes = new Map<string, Promise<TokenValido>>();
 
 function precisaRenovar(expiraEm: string | null, agora = Date.now()): boolean {
   if (!expiraEm) return true;
@@ -146,25 +146,54 @@ async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre): Promis
   }
 }
 
-async function obterTokenValidoSemTrava(supabase: Cliente, userId: string): Promise<TokenValido> {
-  const conta = await lerConta(supabase, userId);
-  if (!conta) return { ok: false, motivo: "ausente" };
-
-  if (!precisaRenovar(conta.token_expira_em)) return tokenDaConta(conta);
-  return renovarConta(supabase, conta);
+/** False quer dizer que outro servidor está renovando agora. */
+async function reservarRenovacao(supabase: Cliente, conta: ContaMercadoLivre): Promise<boolean> {
+  const { data, error } = await supabase.rpc("reservar_renovacao_token", {
+    p_user_id: conta.user_id,
+    p_conta_id: conta.id,
+  });
+  if (error) throw new ErroMercadoLivre("falha");
+  return data === true;
 }
 
-/** Devolve um access token utilizável. Renova se faltar menos de 5 minutos. */
-export async function obterTokenValido(supabase: Cliente, userId: string): Promise<TokenValido> {
-  // Trava em memória por vendedor: o refresh token do ML só vale uma vez.
-  const emCurso = renovacoes.get(userId);
-  if (emCurso) return emCurso;
+/** Se falhar, a reserva vence sozinha em 30 segundos. */
+async function liberarRenovacao(supabase: Cliente, conta: ContaMercadoLivre): Promise<void> {
+  await supabase
+    .from("contas_canal")
+    .update({ renovando_ate: null })
+    .eq("id", conta.id)
+    .eq("user_id", conta.user_id);
+}
 
-  const tarefa = obterTokenValidoSemTrava(supabase, userId).finally(() => {
-    renovacoes.delete(userId);
-  });
-  renovacoes.set(userId, tarefa);
-  return tarefa;
+/**
+ * Devolve um access token utilizável. Renova se faltar menos de 5 minutos.
+ *
+ * O refresh token do Mercado Livre vale uma vez só, e a importação do vendedor pode rodar junto
+ * com a rotina do servidor. Quem reserva no banco renova; os outros esperam o token novo.
+ */
+export async function obterTokenValido(supabase: Cliente, userId: string): Promise<TokenValido> {
+  const desistirEm = Date.now() + ESPERA_RENOVACAO_MS;
+
+  for (;;) {
+    const conta = await lerConta(supabase, userId);
+    if (!conta) return { ok: false, motivo: "ausente" };
+    if (!precisaRenovar(conta.token_expira_em)) return tokenDaConta(conta);
+
+    if (await reservarRenovacao(supabase, conta)) {
+      try {
+        // Outro servidor pode ter terminado entre a leitura e a reserva: o refresh lido já foi gasto.
+        const atual = await lerConta(supabase, userId);
+        if (!atual) return { ok: false, motivo: "ausente" };
+        if (!precisaRenovar(atual.token_expira_em)) return tokenDaConta(atual);
+        return await renovarConta(supabase, atual);
+      } finally {
+        await liberarRenovacao(supabase, conta);
+      }
+    }
+
+    if (Date.now() >= desistirEm) throw new ErroMercadoLivre("falha");
+    await new Promise((continuar) => setTimeout(continuar, INTERVALO_RENOVACAO_MS));
+  }
 }
 
 export function contaPrecisaReconectar(conta: {

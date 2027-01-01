@@ -5,6 +5,7 @@ import {
   MENSAGEM_CODIGO_ERRADO,
   MENSAGEM_CODIGO_FALHA,
   MENSAGEM_CODIGO_FORMATO,
+  MENSAGEM_CODIGO_INDISPONIVEL,
   MENSAGEM_CODIGO_RECUSADO,
   MENSAGEM_CODIGO_TENTATIVAS,
   MENSAGEM_CODIGO_VENCIDO,
@@ -25,8 +26,9 @@ const verifyOtp = vi.fn(
     error: null,
   }),
 );
-const createClient = vi.fn(async () => ({
-  auth: { signInWithOtp, verifyOtp },
+const createClienteLogin = vi.fn(async () => ({
+  signInWithOtp,
+  verifyOtp,
 }));
 const cookieStore = {
   get: vi.fn(),
@@ -36,7 +38,7 @@ const cookieStore = {
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }));
+vi.mock("@/lib/supabase/server", () => ({ createClienteLogin: () => createClienteLogin() }));
 
 function formEmail(email: string) {
   const data = new FormData();
@@ -160,6 +162,24 @@ describe("enviarLink", () => {
     expect(redirect.mock.calls[0]?.[0]).not.toContain("vendedor@pilar.test");
     expect(redirect.mock.calls[0]?.[0]).not.toContain("@");
   });
+
+  it("reenvia o link mesmo com o código desligado", async () => {
+    vi.stubEnv("LOGIN_COM_CODIGO", "");
+    cookieStore.get.mockImplementation((nome: string) => {
+      if (nome === COOKIE_EMAIL_LOGIN) return { value: "vendedor@pilar.test" };
+      return undefined;
+    });
+
+    const { enviarLink } = await import("./actions");
+    await expect(enviarLink(new FormData())).rejects.toThrow("REDIRECT:/login?enviado=1");
+
+    expect(signInWithOtp).toHaveBeenCalledWith({
+      email: "vendedor@pilar.test",
+      options: {
+        emailRedirectTo: expect.stringContaining("/auth/callback"),
+      },
+    });
+  });
 });
 
 describe("entrarComCodigo", () => {
@@ -177,6 +197,22 @@ describe("entrarComCodigo", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     verifyOtp.mockResolvedValue({ error: null });
+    vi.stubEnv("LOGIN_COM_CODIGO", "1");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("não chama o Supabase quando o código está desligado", async () => {
+    vi.stubEnv("LOGIN_COM_CODIGO", "");
+    const { entrarComCodigo } = await import("./actions");
+
+    expect(await entrarComCodigo(undefined, formCodigo("123456"))).toEqual({
+      erro: MENSAGEM_CODIGO_INDISPONIVEL,
+    });
+    expect(createClienteLogin).not.toHaveBeenCalled();
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 
   it("entra no painel e esquece o e-mail, mesmo sem cookie do pedido", async () => {

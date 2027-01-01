@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { listarPecas } from "./catalogo";
-import type { PecaCatalogo } from "./pecas";
+import { CAMPOS_PECA, type PecaCatalogo } from "./pecas";
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
@@ -34,31 +34,74 @@ const SUGESTOES = 5;
 // Acima da metade: "Jaqueta jeans" não puxa "Saia jeans".
 const PARECIDA = 0.5;
 const RESULTADOS = 20;
-// O PostgREST devolve no máximo 1.000 linhas. Acima disso, a busca encontra o resto.
-const PECAS_COMPARADAS = 1000;
+// O PostgREST devolve no máximo 1.000 linhas por consulta.
+const LINHAS_POR_CONSULTA = 1000;
+
+type Titulo = { id: string; titulo: string };
+
+/** O título de todas as peças do vendedor, ou null se alguma parte não carregar. */
+async function listarTitulos(supabase: Cliente): Promise<Titulo[] | null> {
+  const buscar = (inicio: number, contar = false) => supabase
+    .from("produtos")
+    .select("id, titulo", contar ? { count: "exact" } : undefined)
+    .order("id")
+    .range(inicio, inicio + LINHAS_POR_CONSULTA - 1);
+
+  const primeira = await buscar(0, true);
+  const inicios: number[] = [];
+  for (let inicio = LINHAS_POR_CONSULTA; inicio < (primeira.count ?? 0); inicio += LINHAS_POR_CONSULTA) inicios.push(inicio);
+
+  const titulos: Titulo[] = [];
+  for (const { data, error } of [primeira, ...await Promise.all(inicios.map((inicio) => buscar(inicio)))]) {
+    if (error || !data) return null;
+    titulos.push(...data);
+  }
+  return titulos;
+}
+
+/** As peças de título mais parecido, comparando com o catálogo inteiro. */
+async function sugestoes(supabase: Cliente, peca: Titulo): Promise<PecaCatalogo[] | null> {
+  const titulos = await listarTitulos(supabase);
+  if (!titulos) return null;
+
+  const parecidas = maisParecidas(
+    titulos.filter(({ id, titulo }) => id !== peca.id && semelhanca(titulo, peca.titulo) > PARECIDA),
+    peca.titulo,
+  ).slice(0, SUGESTOES);
+  if (!parecidas.length) return [];
+
+  const { data, error } = await supabase
+    .from("produtos")
+    .select(CAMPOS_PECA)
+    .in("id", parecidas.map(({ id }) => id))
+    .overrideTypes<PecaCatalogo[], { merge: false }>();
+  if (error || !data) return null;
+  return maisParecidas(data, peca.titulo);
+}
 
 /** Peças que podem ser a mesma: as de título parecido ou, com busca, as encontradas por título ou SKU. */
 export async function candidatas(
   supabase: Cliente,
-  peca: { id: string; titulo: string },
+  peca: Titulo,
   busca: string,
 ): Promise<{ pecas: PecaCatalogo[]; temMais: boolean } | null> {
+  if (!busca) {
+    const pecas = await sugestoes(supabase, peca);
+    return pecas && { pecas, temMais: false };
+  }
+
   const { data, count, error } = await listarPecas(supabase, {
     busca,
     canal: "",
     status: "todas",
     ordem: "recentes",
     pagina: 1,
-    tamanho: busca ? RESULTADOS + 1 : PECAS_COMPARADAS,
+    tamanho: RESULTADOS + 1,
   });
   if (error || !data) return null;
 
   const outras = maisParecidas(data.filter(({ id }) => id !== peca.id), peca.titulo);
-  if (busca) return { pecas: outras.slice(0, RESULTADOS), temMais: (count ?? 0) > data.length || outras.length > RESULTADOS };
-  return {
-    pecas: outras.filter(({ titulo }) => semelhanca(titulo, peca.titulo) > PARECIDA).slice(0, SUGESTOES),
-    temMais: false,
-  };
+  return { pecas: outras.slice(0, RESULTADOS), temMais: (count ?? 0) > data.length || outras.length > RESULTADOS };
 }
 
 export type AnuncioDaJuncao = {

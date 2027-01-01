@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostEnjoeiPermitido, lerLinkEnjoei } from "./enjoei";
+import { hostEnjoeiPermitido, lerAnuncioEnjoei, lerLinkEnjoei } from "./enjoei";
 
 function form(url: string) {
   const data = new FormData();
@@ -60,5 +60,28 @@ describe("lerLinkEnjoei", () => {
 
   it("recusa URL inválida", () => {
     expect(lerLinkEnjoei(form("não é um link"))).toEqual({ erro: "Link do Enjoei inválido." });
+  });
+});
+
+describe("lerAnuncioEnjoei", () => {
+  const LINK = "https://www.enjoei.com.br/p/peca";
+  function ler(url: string, preco: string) {
+    const data = form(url);
+    data.set("preco_enjoei", preco);
+    return lerAnuncioEnjoei(data);
+  }
+
+  it("lê o link e o preço, e os dois são opcionais", () => {
+    expect(ler(LINK, "R$ 89,90")).toEqual({ url: LINK, precoCentavos: 8990 });
+    expect(ler(LINK, " ")).toEqual({ url: LINK, precoCentavos: null });
+    expect(ler("", "")).toEqual({ url: null, precoCentavos: null });
+  });
+
+  it.each(["caro", "0", "0,00", "-10"])("recusa o preço %o", (preco) => {
+    expect(ler(LINK, preco)).toEqual({ erro: "Preço inválido. Use por exemplo 89,90." });
+  });
+
+  it("pede o link quando só o preço foi preenchido", () => {
+    expect(ler("", "89,90")).toEqual({ erro: "Cole o link do anúncio do Enjoei para salvar o preço." });
   });
 });
