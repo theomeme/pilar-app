@@ -232,6 +232,25 @@ export async function processarVendas(
   }
 }
 
+/** Depois de a reserva recusar, diz se o pedido se repetiu ou se a loja passou do limite do minuto. */
+async function motivoDoDescarte(supabase: ClienteSincronizacao, userId: string, lojaId: string, pedidoId: string) {
+  const minuto = new Date();
+  minuto.setUTCSeconds(0, 0);
+  const chaveMinuto = `minuto:${minuto.toISOString().slice(0, 19)}`;
+  const { data, error } = await supabase
+    .from("controle_aviso_ml")
+    .select("chave, visto_em, quantidade")
+    .eq("user_id", userId)
+    .eq("loja_id", lojaId)
+    .in("chave", [`pedido:${pedidoId}`, chaveMinuto]);
+  if (error) return "limite";
+  const pedido = data?.find((linha) => linha.chave === `pedido:${pedidoId}`);
+  const minutoDaLoja = data?.find((linha) => linha.chave === chaveMinuto);
+  // A recusa por pedido repetido não mexe no horário. A do limite grava o pedido e deixa o minuto em 30.
+  const acabouDeGravar = pedido && Date.now() - Date.parse(pedido.visto_em) < 2_000;
+  return acabouDeGravar && (minutoDaLoja?.quantidade ?? 0) >= 30 ? "limite da loja" : "pedido repetido";
+}
+
 /**
  * Processa um pedido só, na hora: o do aviso do Mercado Livre ou o da venda simulada. O que falhar
  * aqui a conferência recupera, e por isso o erro só vai para o log.
@@ -263,7 +282,10 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
           p_pedido_id: pedidoId,
         });
         if (erroReserva) throw erroDoBanco(erroReserva);
-        if (!reservou) continue;
+        if (!reservou) {
+          console.error(`Sincronização: aviso do pedido ${pedidoId} da loja ${de.lojaId} descartado (${await motivoDoDescarte(supabase, conta.user_id, de.lojaId, pedidoId)}).`);
+          continue;
+        }
       }
 
       const acesso = await obterTokenValido(supabase, conta.user_id);

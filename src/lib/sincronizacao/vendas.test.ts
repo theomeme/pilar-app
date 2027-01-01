@@ -25,7 +25,10 @@ let gravacoes: { tabela: string; filtros: Record<string, string>; campos: Record
 let consultas: URL[];
 let pedidosAoMl: URL[];
 
+let controle: { chave: string; visto_em: string; quantidade: number }[] = [];
+
 type Respostas = {
+  controle?: { chave: string; visto_em: string; quantidade: number }[];
   pedidos?: PedidoFalso[];
   /** Anúncios ativos no Pilar com a peça sem estoque. */
   semEstoque?: string[];
@@ -40,7 +43,8 @@ type Respostas = {
 };
 
 /** O Supabase e o Mercado Livre, os dois pelo `fetch`. */
-function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens, gravou = true }: Respostas = {}) {
+function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens, gravou = true, controle: linhas = [] }: Respostas = {}) {
+  controle = linhas;
   const mercadoLivre = apiFalsa(itens, [], pedidos);
   vi.stubGlobal("fetch", async (endereco: string | URL, opcoes: RequestInit = {}) => {
     const url = new URL(endereco);
@@ -64,6 +68,7 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
 
     consultas.push(url);
     if (tabela === "sincronizacao_conta") return Response.json(contas);
+    if (tabela === "controle_aviso_ml") return Response.json(controle);
     if (tabela === "contas_canal") {
       return Response.json([{
         id: `conta-de-${url.searchParams.get("user_id")?.slice(3)}`,
@@ -356,17 +361,26 @@ describe("um pedido só", () => {
     expect(log.mock.calls.flat()).toEqual(["Sincronização: pedido 200 da conta conta-1 falhou (temporario)."]);
   });
 
-  it("aviso repetido ou loja acima do limite não busca o pedido nem o token", async () => {
+  it.each([
+    ["pedido repetido", "2026-12-29T15:19:50.000Z", 4, "pedido repetido"],
+    ["limite da loja", AGORA, 30, "limite da loja"],
+  ] as const)("aviso descartado por %s não busca o pedido e registra só o motivo", async (_, visto, quantidade, motivo) => {
     servidores({
       contas: contas.slice(0, 1),
       pedidos: [pedidoFalso(200)],
       rpc: (nome) => (nome === "reservar_aviso_pedido" ? false : "baixada"),
+      controle: [
+        { chave: "pedido:200", visto_em: visto, quantidade: 1 },
+        { chave: "minuto:2026-12-29T15:20:00", visto_em: AGORA, quantidade },
+      ],
     });
 
     await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 0 });
 
     expect(pedidosAoMl).toEqual([]);
     expect(rpcs).toEqual([["reservar_aviso_pedido", { p_user_id: "user-1", p_loja_id: "1001", p_pedido_id: "200" }]]);
+    expect(log).toHaveBeenCalledExactlyOnceWith(`Sincronização: aviso do pedido 200 da loja 1001 descartado (${motivo}).`);
+    expect(log.mock.calls.flat().join(" ")).not.toMatch(/token|COMPRADOR|secreto/i);
   });
 
   it.each(["reconectar", "sem_permissao"] as const)("se o aviso falha por %s, grava o erro na conta", async (codigo) => {
