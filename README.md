@@ -239,8 +239,8 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 3. Crie uma credencial SMTP para cada ambiente, com permissão só de envio.
 4. No Supabase, em Authentication → Emails → SMTP Settings, ative o SMTP próprio. Nome do remetente: `Pilar`.
 5. Em Authentication → Emails, cole [`acesso.html`](supabase/templates/acesso.html) em **Magic link or OTP** e **Confirm sign up**, com o assunto `Seu acesso ao Pilar`.
-6. Em Authentication → Sign In / Providers → Email, mantenha "Confirm email" ligado, código com 6 dígitos e validade de 3600 segundos.
-7. Em Authentication → Rate Limits, deixe 30 e-mails por hora, intervalo mínimo de 60 segundos por usuário e ligue "Enable IP address forwarding". Não aumente os limites de verificação.
+6. Em Authentication → Sign In / Providers → Email, mantenha "Confirm email" ligado, código com 8 dígitos e validade de 3600 segundos.
+7. Em Authentication → Rate Limits, deixe 30 e-mails por hora, intervalo mínimo de 60 segundos por usuário e ligue "Enable IP address forwarding". Os limites de pedir link e de verificar código ficam em 150 a cada 5 minutos por IP, como no Supabase local.
 8. No Supabase, crie uma chave secreta dedicada, chamada `login-vercel`. Staging e produção usam chaves diferentes.
 9. Na Vercel, defina `SUPABASE_SECRET_KEY` como variável sensível e `LOGIN_COM_CODIGO=1`, separadamente para Preview e Production, e publique de novo.
 
