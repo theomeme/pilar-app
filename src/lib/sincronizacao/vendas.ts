@@ -252,8 +252,23 @@ async function motivoDoDescarte(supabase: ClienteSincronizacao, userId: string, 
 }
 
 /**
+ * Só o pedido já resolvido segura os próximos avisos dele. O primeiro aviso pode vir antes do
+ * pagamento, e o do pagamento, segundos depois: se contasse como repetido, a venda esperaria a
+ * conferência.
+ */
+async function liberarAviso(supabase: ClienteSincronizacao, userId: string, lojaId: string, pedidoId: string) {
+  await supabase
+    .from("controle_aviso_ml")
+    .delete()
+    .eq("user_id", userId)
+    .eq("loja_id", lojaId)
+    .eq("chave", `pedido:${pedidoId}`);
+}
+
+/**
  * Processa um pedido só, na hora: o do aviso do Mercado Livre ou o da venda simulada. O que falhar
- * aqui a conferência recupera, e por isso o erro só vai para o log.
+ * aqui a conferência recupera, e por isso o erro só vai para o log. A exceção é a conta que precisa
+ * reconectar, porque isso não depende do pedido que veio no aviso.
  *
  * Com `lojaId` pode haver mais de uma conta: dois vendedores do Pilar podem ter a mesma loja.
  */
@@ -273,6 +288,7 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
   if (error) throw erroDoBanco(error);
 
   for (const conta of contas) {
+    let resolvido = false;
     try {
       // O aviso não é assinado. O limite fica no banco, porque cada instância tem a própria memória.
       if ("lojaId" in de) {
@@ -283,7 +299,9 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
         });
         if (erroReserva) throw erroDoBanco(erroReserva);
         if (!reservou) {
-          console.error(`Sincronização: aviso do pedido ${pedidoId} da loja ${de.lojaId} descartado (${await motivoDoDescarte(supabase, conta.user_id, de.lojaId, pedidoId)}).`);
+          const motivo = await motivoDoDescarte(supabase, conta.user_id, de.lojaId, pedidoId);
+          console.error(`Sincronização: aviso do pedido ${pedidoId} da loja ${de.lojaId} descartado (${motivo}).`);
+          if (motivo === "limite da loja") await liberarAviso(supabase, conta.user_id, de.lojaId, pedidoId);
           continue;
         }
       }
@@ -293,13 +311,16 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
 
       const pedido = await buscarPedido(pedidoId, acesso.accessToken);
       const itens = await registrarPedido(supabase, conta, acesso.idExterno, pedido);
+      resolvido = pedido.situacao !== "outra";
       const vendas = itens.filter((item) => item === "baixada" || item === "sem_estoque").length;
       resultado.vendas += vendas;
       if (vendas > 0) await atualizarAnunciosSemEstoque(supabase, conta.user_id, acesso.accessToken);
     } catch (erro) {
       resultado.falhas += 1;
       const codigo = codigoDoErro(erro);
-      if (codigo === "reconectar" || codigo === "sem_permissao") {
+      // sem_permissao não entra: o Mercado Livre pode responder assim a um aviso falso, com o pedido de
+      // outra loja, e gravar isso pararia a conferência por uma hora. Se faltar mesmo, ela descobre.
+      if (codigo === "reconectar") {
         await supabase
           .from("sincronizacao_conta")
           .update({ ultimo_erro: codigo, atualizada_em: new Date().toISOString() })
@@ -308,6 +329,7 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
       }
       console.error(`Sincronização: pedido ${pedidoId} da conta ${conta.conta_id} falhou (${codigo}).`);
     }
+    if ("lojaId" in de && !resolvido) await liberarAviso(supabase, conta.user_id, de.lojaId, pedidoId);
   }
   return resultado;
 }

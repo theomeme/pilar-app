@@ -29,6 +29,17 @@ it("o mesmo pedido só passa de novo depois de alguns segundos, e a reserva é u
   expect(await reservar("200")).toEqual([{ ok: true }]);
 });
 
+it("o servidor libera um pedido que ainda não foi pago, e o próximo aviso dele passa na hora", async () => {
+  await reservar("200");
+  await reservar("201");
+
+  await banco.comoServidor(
+    "delete from controle_aviso_ml where user_id = $1 and loja_id = '1001' and chave = 'pedido:200'", [ana]);
+
+  expect(await reservar("200")).toEqual([{ ok: true }]);
+  expect(await reservar("201")).toEqual([{ ok: false }]);
+});
+
 it("duas reservas ao mesmo tempo do mesmo pedido deixam passar uma só", async () => {
   const resultados = await Promise.all([reservar("300"), reservar("300"), reservar("300")]);
   expect(resultados.map(([linha]) => linha.ok).sort()).toEqual([false, false, true]);

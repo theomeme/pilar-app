@@ -22,6 +22,7 @@ const ligada: ContaSincronizada = {
 let log: MockInstance<typeof console.error>;
 let rpcs: [string, Record<string, unknown>][];
 let gravacoes: { tabela: string; filtros: Record<string, string>; campos: Record<string, unknown> }[];
+let apagados: { tabela: string; filtros: Record<string, string> }[];
 let consultas: URL[];
 let pedidosAoMl: URL[];
 
@@ -65,6 +66,10 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
       gravacoes.push({ tabela, filtros: Object.fromEntries(url.searchParams), campos: JSON.parse(String(opcoes.body)) });
       return Response.json(gravou ? [{ conta_id: "conta-1" }] : []);
     }
+    if (opcoes.method === "DELETE") {
+      apagados.push({ tabela, filtros: Object.fromEntries(url.searchParams) });
+      return new Response(null, { status: 204 });
+    }
 
     consultas.push(url);
     if (tabela === "sincronizacao_conta") return Response.json(contas);
@@ -97,6 +102,7 @@ const em = (data: string, numero = Date.parse(data)) => pedidoFalso(numero, { da
 beforeEach(() => {
   rpcs = [];
   gravacoes = [];
+  apagados = [];
   consultas = [];
   pedidosAoMl = [];
   log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -344,6 +350,7 @@ describe("um pedido só", () => {
     { conta_id: "conta-1", user_id: "user-1", contas_canal: { id_externo: "1001" } },
     { conta_id: "conta-2", user_id: "user-2", contas_canal: { id_externo: "1001" } },
   ];
+  const liberado = { tabela: "controle_aviso_ml", filtros: { user_id: "eq.user-1", loja_id: "eq.1001", chave: "eq.pedido:200" } };
 
   it("o aviso vale para cada vendedor que tem a loja, e a falha de um não para o outro", async () => {
     let respostas = 0;
@@ -362,9 +369,10 @@ describe("um pedido só", () => {
   });
 
   it.each([
-    ["pedido repetido", "2026-12-29T15:19:50.000Z", 4, "pedido repetido"],
-    ["limite da loja", AGORA, 30, "limite da loja"],
-  ] as const)("aviso descartado por %s não busca o pedido e registra só o motivo", async (_, visto, quantidade, motivo) => {
+    ["pedido repetido", "2026-12-29T15:19:50.000Z", 4, []],
+    // O pedido não foi lido, então o próximo aviso dele não é repetido.
+    ["limite da loja", AGORA, 30, [liberado]],
+  ] as const)("aviso descartado por %s não busca o pedido e registra só o motivo", async (motivo, visto, quantidade, liberados) => {
     servidores({
       contas: contas.slice(0, 1),
       pedidos: [pedidoFalso(200)],
@@ -379,22 +387,49 @@ describe("um pedido só", () => {
 
     expect(pedidosAoMl).toEqual([]);
     expect(rpcs).toEqual([["reservar_aviso_pedido", { p_user_id: "user-1", p_loja_id: "1001", p_pedido_id: "200" }]]);
+    expect(apagados).toEqual(liberados);
     expect(log).toHaveBeenCalledExactlyOnceWith(`Sincronização: aviso do pedido 200 da loja 1001 descartado (${motivo}).`);
     expect(log.mock.calls.flat().join(" ")).not.toMatch(/token|COMPRADOR|secreto/i);
   });
 
-  it.each(["reconectar", "sem_permissao"] as const)("se o aviso falha por %s, grava o erro na conta", async (codigo) => {
-    servidores({
-      contas: contas.slice(0, 1),
-      ml: () => new Response(null, { status: codigo === "reconectar" ? 401 : 403 }),
-    });
+  it.each([
+    ["ainda não foi pago", { pedidos: [pedidoFalso(200, { status: "payment_in_process" })] }],
+    ["não pôde ser lido", { ml: () => new Response(null, { status: 500 }) }],
+  ] satisfies [string, Respostas][])("o pedido que %s não segura o aviso do pagamento, que pode vir em segundos", async (_, respostas) => {
+    servidores({ contas: contas.slice(0, 1), ...respostas });
+
+    await processarPedido("200", { lojaId: "1001" });
+
+    expect(vendidos()).toEqual([]);
+    expect(apagados).toEqual([liberado]);
+  });
+
+  it.each(["paid", "cancelled"])("o pedido já resolvido (%s) segura os avisos repetidos", async (status) => {
+    servidores({ contas: contas.slice(0, 1), pedidos: [pedidoFalso(200, { status })] });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toMatchObject({ falhas: 0 });
+
+    expect(apagados).toEqual([]);
+  });
+
+  it("sem permissão num aviso fica só no log: um aviso falso não pode parar a conferência por uma hora", async () => {
+    servidores({ contas: contas.slice(0, 1), ml: () => new Response(null, { status: 403 }) });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 1 });
+
+    expect(gravacoes).toEqual([]);
+    expect(log).toHaveBeenCalledExactlyOnceWith("Sincronização: pedido 200 da conta conta-1 falhou (sem_permissao).");
+  });
+
+  it("se o acesso da conta venceu, o aviso já mostra que precisa reconectar", async () => {
+    servidores({ contas: contas.slice(0, 1), ml: () => new Response(null, { status: 401 }) });
 
     await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 1 });
 
     expect(gravacoes).toEqual([expect.objectContaining({
       tabela: "sincronizacao_conta",
       filtros: expect.objectContaining({ conta_id: "eq.conta-1", user_id: "eq.user-1" }),
-      campos: expect.objectContaining({ ultimo_erro: codigo }),
+      campos: expect.objectContaining({ ultimo_erro: "reconectar" }),
     })]);
   });
 
