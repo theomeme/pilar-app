@@ -4,7 +4,7 @@ import { cookieSessao } from "./cookie-sessao";
 
 const ROTAS_PUBLICAS = ["/", "/login", "/auth"];
 /** Chamadas por outro servidor, sem sessão. Só o caminho exato: cada rota confere quem chamou. */
-const ROTAS_DE_SERVIDOR = ["/api/sincronizacao/processar"];
+const ROTAS_DE_SERVIDOR = ["/api/sincronizacao/processar", "/api/integracoes/mercadolivre/notificacoes"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

@@ -5,7 +5,11 @@ import type { EstadoCanal } from "@/app/(app)/painel/actions";
 import { Dialogo } from "./dialogo";
 import { botaoPerigo, botaoTexto } from "./estilos";
 
-export function DesconectarMercadoLivre({ action }: { action: () => Promise<EstadoCanal> }) {
+export function DesconectarMercadoLivre({ action, sincronizando }: {
+  action: () => Promise<EstadoCanal>;
+  /** Alguma opção da sincronização automática está ligada. */
+  sincronizando: boolean;
+}) {
   const [aberto, setAberto] = useState(false);
   const [estado, enviar, enviando] = useActionState(async () => {
     const resultado = await action();
@@ -24,7 +28,9 @@ export function DesconectarMercadoLivre({ action }: { action: () => Promise<Esta
       {aberto && (
         <Dialogo
           titulo="Desconectar o Mercado Livre?"
-          descricao="Os anúncios importados continuam no Pilar. Dá para conectar de novo depois."
+          descricao={sincronizando
+            ? "Os anúncios importados continuam no Pilar, mas a baixa automática para de funcionar. Dá para conectar de novo depois."
+            : "Os anúncios importados continuam no Pilar. Dá para conectar de novo depois."}
           ocupado={enviando}
           fechar={() => setAberto(false)}
         >

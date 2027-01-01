@@ -22,7 +22,21 @@ const tabelasEmQue = (papel: string, pode: boolean, acoes: string) => banco.conf
      and has_table_privilege($1, oid, $2) = $3`, [papel, acoes, pode]);
 
 it("toda tabela e view abre para o vendedor, também nas próximas migrations", async () => {
-  expect(await tabelasEmQue("authenticated", false, "select")).toEqual([]);
+  // O controle dos avisos do Mercado Livre fica só com a rotina do servidor.
+  expect(await tabelasEmQue("authenticated", false, "select")).toEqual([{ tabela: "controle_aviso_ml" }]);
+});
+
+it("o vendedor e o visitante não leem nem gravam o controle dos avisos", async () => {
+  for (const papel of ["authenticated", "anon"]) {
+    expect(await banco.conferir(`
+      select has_table_privilege($1, 'controle_aviso_ml', 'select, insert, update, delete') as pode`, [papel]))
+      .toEqual([{ pode: false }]);
+  }
+  expect(await banco.conferir(`
+    select has_function_privilege('authenticated', 'reservar_aviso_pedido(uuid, text, text)', 'execute') as vendedor,
+           has_function_privilege('anon', 'reservar_aviso_pedido(uuid, text, text)', 'execute') as visitante,
+           has_function_privilege('service_role', 'reservar_aviso_pedido(uuid, text, text)', 'execute') as servidor`))
+    .toEqual([{ vendedor: false, visitante: false, servidor: true }]);
 });
 
 it("nenhuma tabela ou view abre para o visitante sem login", async () => {

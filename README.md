@@ -90,7 +90,8 @@ No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada a
 | Mercado Livre | Conecta a conta e importa os anúncios ativos e pausados, com a foto |
 | Enjoei | Vincula o link e o preço do anúncio à peça e registra a venda à mão |
 | Painel | Vê quantas peças tem e quanto vale o estoque a preço de venda |
-| Avisos | Recebe no sino os anúncios que precisa pausar quando a peça sai do estoque |
+| Baixa automática | Liga em **Canais**, e cada venda paga no Mercado Livre desconta o estoque da peça. Depende [desta configuração](#sincronização-automática) |
+| Avisos | Recebe no sino os anúncios que precisa pausar quando a peça sai do estoque e as vendas do Mercado Livre canceladas ou sem estoque |
 | Peças repetidas | Junta a peça importada com a que já tinha cadastrado, para ficar um estoque só |
 | Conta | Dá o nome da loja e escolhe o tema claro, escuro ou o do sistema |
 
@@ -113,7 +114,8 @@ O botão **Vendi no Enjoei** chama a função [`registrar_venda_manual`](supabas
 
 ```mermaid
 flowchart TD
-    venda["Vendi no Enjoei"] --> baixa["Baixa 1 unidade<br/>e grava o pedido"]
+    enjoei["Vendi no Enjoei"] --> baixa["Baixa o estoque<br/>e grava o pedido"]
+    ml["Venda paga<br/>no Mercado Livre"] --> baixa
     baixa -- Estoque zerou --> sino["O sino mostra<br/>o que pausar"]
     baixa -- Ainda há estoque --> ativos["Anúncios<br/>seguem ativos"]
     sino --> pausa["Vendedor pausa<br/>e confirma"]
@@ -127,6 +129,8 @@ flowchart TD
 </p>
 
 O sino lista todo anúncio ativo de peça sem estoque. O botão **Já pausei** chama a função [`confirmar_pausa_manual`](supabase/migrations/0007_confirmar_pausa_manual.sql), que marca o anúncio como pausado e conclui o evento. Se uma nova importação do Mercado Livre encontrar o anúncio ainda ativo, o aviso volta.
+
+Com a [baixa automática](#sincronização-automática) ligada, cada venda paga no Mercado Livre chama a função [`registrar_venda_mercado_livre`](supabase/migrations/0017_baixa_vendas_mercado_livre.sql), que desconta a quantidade vendida. Cada item de um pedido conta uma vez só, mesmo que o aviso chegue repetido. Contam as vendas feitas depois que o anúncio entrou no Pilar, porque as anteriores já estavam fora da quantidade importada. Se o vendedor ligou a baixa só a partir de agora, as vendas anteriores a esse corte também ficam de fora. Se faltar estoque para a venda, ou se ela for cancelada, o sino pede para o vendedor conferir: o Pilar não devolve a peça ao estoque sozinho.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
@@ -149,7 +153,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    npm ci
    ```
 
-2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0016`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
+2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0018`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
 
    <details>
    <summary>O que cada migration faz</summary>
@@ -172,6 +176,8 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    | [`0014`](supabase/migrations/0014_sem_preco_so_em_estoque.sql) | Conta em **Sem preço** só as peças em estoque |
    | [`0015`](supabase/migrations/0015_foto_do_anuncio.sql) | Guarda o endereço da foto de cada anúncio importado |
    | [`0016`](supabase/migrations/0016_base_sincronizacao.sql) | Prepara a sincronização com o Mercado Livre e pede a pausa sempre que o estoque de uma peça zera |
+   | [`0017`](supabase/migrations/0017_baixa_vendas_mercado_livre.sql) | Desconta do estoque cada venda paga no Mercado Livre e avisa quando ela é cancelada ou falta estoque |
+   | [`0018`](supabase/migrations/0018_escolha_vendas_baixa.sql) | Guarda o corte da baixa, inclusive depois de desconectar, e impede ligá-la sem escolher quais vendas descontar |
 
    Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0014` em seguida.
 
@@ -211,7 +217,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
 | `ML_CLIENT_ID`, `ML_CLIENT_SECRET` e `ML_REDIRECT_URI` | Mercado Livre real | Credenciais e endereço de retorno do aplicativo criado no Mercado Livre |
 | `SUPABASE_SYNC_KEY` | Sincronização automática | Outra chave secreta `sb_secret_...`, diferente da do login. Só no servidor |
 | `SYNC_SECRET` | Sincronização automática | Segredo que o agendamento envia. Sem ele, a rota responde 404. Para gerar:<br>`openssl rand -base64 32` |
-| `SYNC_VENDAS` e `SYNC_PAUSA` | Sincronização automática | `1` libera a baixa das vendas ou a pausa dos anúncios. [Ainda não ligue](#sincronização-automática) |
+| `SYNC_VENDAS` e `SYNC_PAUSA` | Sincronização automática | `1` libera a baixa das vendas ou a pausa dos anúncios. Antes, siga [estes passos](#sincronização-automática) |
 
 ### Comandos
 
@@ -240,12 +246,12 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 
 ### Sincronização automática
 
-Por enquanto só a base está pronta. A baixa das vendas do Mercado Livre chega com a migration `0017`, e a pausa dos anúncios, com a `0018`. Até lá, deixe as variáveis da sincronização vazias: nada roda, e **Canais** não mostra as opções.
+O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. A pausa automática dos anúncios ainda não existe: até ela chegar, deixe `SYNC_PAUSA` vazia.
 
-Quando a primeira chegar, faça isto em produção:
+Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em produção, nesta ordem:
 
-1. No Supabase, crie uma chave secreta dedicada, chamada `sync-vercel`. Na Vercel, defina `SUPABASE_SYNC_KEY` com essa chave e `SYNC_SECRET` com um segredo novo, as duas como variáveis sensíveis.
-2. Defina `SYNC_VENDAS=1` ou `SYNC_PAUSA=1` e publique de novo. A opção aparece em **Canais** desligada, e cada vendedor liga a sua.
+1. No DevCenter do Mercado Livre, edite o aplicativo do Pilar: ative a permissão **Vendas e envios** só para leitura, informe a URL de notificações `https://pilar-app.vercel.app/api/integracoes/mercadolivre/notificacoes` e marque o tópico `orders_v2`.
+2. No Supabase, crie uma chave secreta dedicada, chamada `sync-vercel`. Na Vercel, defina `SUPABASE_SYNC_KEY` com essa chave e `SYNC_SECRET` com um segredo novo, as duas como variáveis sensíveis. Defina também `SYNC_VENDAS=1` e publique de novo.
 3. No **SQL Editor** do Supabase, agende uma chamada a cada 5 minutos. Troque o segredo na segunda linha do Vault e não salve a consulta: ele não pode ir para o repositório.
 
    ```sql
@@ -279,7 +285,11 @@ Quando a primeira chegar, faça isto em produção:
    select created, status_code, content, error_msg from net._http_response order by created desc limit 5;
    ```
 
-Para parar o agendamento, execute `select cron.unschedule('sincronizar');`. O Preview não tem agendamento: com `ML_MOCK=1` e uma opção liberada, **Canais** mostra o botão **Sincronizar agora**.
+5. Em **Canais**, toque em **Reconectar conta**: a permissão nova só vale para quem conecta depois dela. Então ligue a **Baixa automática** e acompanhe a primeira venda.
+
+Ao ligar, o vendedor escolhe se desconta desde a importação, desde o ponto em que a baixa já tinha parado, ou só a partir de agora. Se escolher o passado e já tiver dado baixa à mão, a venda é descontada de novo: confira o estoque dessas peças depois.
+
+Para parar, desligue a opção em **Canais** ou execute `select cron.unschedule('sincronizar');`, que para só a conferência. O Preview não tem agendamento nem vendas de verdade: com `ML_MOCK=1` e uma opção liberada, **Canais** mostra os botões **Sincronizar agora** e **Simular venda no Mercado Livre**.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
@@ -292,13 +302,13 @@ Com o app aberto, este roteiro passa pelo fluxo principal:
 3. Abra a peça, toque em **Vendi no Enjoei**, informe o preço e confirme a venda.
 4. Volte ao **Painel**. A peça saiu da contagem de estoque.
 
-Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre.
+Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre. Com `SUPABASE_SYNC_KEY` e `SYNC_VENDAS=1`, toque em **Simular venda anterior**, ligue a **Baixa automática** escolhendo o corte e toque em **Sincronizar agora**. Desde a importação, a sincronização diz que a venda anterior foi descontada e a jaqueta perde uma unidade. Só a partir de agora, diz que ela foi ignorada e o estoque não muda. Se a mesma venda já tinha sido descontada, a sincronização seguinte diz isso. Com a baixa já ligada, **Simular venda no Mercado Livre** desconta na hora.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Arquitetura
 
-Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servidor, as alterações do vendedor passam por Server Actions e o que precisa ser atômico fica em funções SQL. A sincronização roda sem vendedor logado, numa rota que só o [agendamento](#sincronização-automática) chama.
+Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servidor, as alterações do vendedor passam por Server Actions e o que precisa ser atômico fica em funções SQL. A [sincronização](#sincronização-automática) roda sem vendedor logado, em duas rotas: a do agendamento e a dos avisos do Mercado Livre.
 
 ### Modelo de dados
 
@@ -308,8 +318,8 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 | `anuncios` | O anúncio da peça em um canal, com link, preço e status |
 | `contas_canal` | A conta conectada, com os tokens criptografados |
 | `sincronizacao_conta` | O que o vendedor ligou na sincronização e até onde as vendas foram conferidas |
-| `pedidos` | As vendas |
-| `eventos_sync` | As pausas pendentes e confirmadas |
+| `pedidos` | As vendas, com quanto cada uma descontou do estoque |
+| `eventos_sync` | As baixas, as pausas e os avisos, pendentes e confirmados |
 | `valor_estoque` | O total do estoque a preço de venda, sem as peças pausadas |
 
 ### Organização do código
@@ -319,7 +329,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 | [`src/app/`](src/app/) | Rotas, login, painel e Server Actions |
 | [`src/components/`](src/components/) | Formulários, listas, diálogos e avisos |
 | [`src/lib/`](src/lib/) | Regras do catálogo, clientes do Supabase e conversão entre reais e centavos |
-| [`src/lib/mercado-livre/`](src/lib/mercado-livre/) | Conexão da conta, criptografia dos tokens e importação dos anúncios |
+| [`src/lib/mercado-livre/`](src/lib/mercado-livre/) | Conexão da conta, criptografia dos tokens, importação dos anúncios e leitura dos pedidos |
 | [`src/lib/sincronizacao/`](src/lib/sincronizacao/) | Rotina do servidor que sincroniza as contas sem o vendedor logado |
 | [`src/testes/`](src/testes/) | Testes que rodam as migrations em um Postgres em memória |
 | [`supabase/migrations/`](supabase/migrations/) | Tabelas, políticas de acesso e funções do banco |
@@ -330,13 +340,13 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 - Os tokens do Mercado Livre são gravados com AES-256-GCM.
 - A sessão fica em um cookie `httpOnly`, que os scripts da página não conseguem ler.
 - Vendas e eventos são histórico: o vendedor cria e consulta, mas não apaga.
+- Das vendas do Mercado Livre, o Pilar guarda o número do pedido, o anúncio, a quantidade, o valor e a data. Nenhum dado do comprador.
 - A rotina do servidor usa uma chave própria. Nas tabelas do catálogo e das vendas, ela lê e altera, mas não apaga.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
 ## Próximos passos
 
-- [ ] Receber as vendas do Mercado Livre e baixar o estoque sozinho
 - [ ] Pausar automaticamente os anúncios nos outros canais
 - [ ] Conectar a Amazon
 - [ ] Enviar alertas por e-mail
