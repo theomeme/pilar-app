@@ -8,6 +8,7 @@ O vendedor cadastra cada peça uma vez, com título, SKU opcional, quantidade, c
 - `pecas-criar` salva uma peça e volta para a lista.
 - `pecas-validar` recusa título vazio, custo inválido e link fora de enjoei.com.br com mensagem na tela.
 - `pecas-editar` salva alterações na ficha e mostra "Alterações salvas.".
+- `pecas-zerar` grava `eventos_sync` com a pausa de cada anúncio quando a ficha leva a quantidade a 0.
 - `pecas-enjoei` cria, troca ou remove o vínculo com o anúncio do Enjoei pelo campo de link.
 - `pecas-preco-enjoei` guarda o preço do anúncio do Enjoei, que passa a contar no valor do estoque e aparece como preço de venda na lista.
 - `pecas-excluir` apaga a peça pela ficha.

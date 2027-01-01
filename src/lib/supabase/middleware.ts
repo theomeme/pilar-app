@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookieSessao } from "./cookie-sessao";
 
 const ROTAS_PUBLICAS = ["/", "/login", "/auth"];
+/** Chamadas por outro servidor, sem sessão. Só o caminho exato: cada rota confere quem chamou. */
+const ROTAS_DE_SERVIDOR = ["/api/sincronizacao/processar", "/api/integracoes/mercadolivre/notificacoes"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -32,7 +34,9 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const publica = ROTAS_PUBLICAS.some((r) => path === r || path.startsWith(`${r}/`));
+  const publica =
+    ROTAS_DE_SERVIDOR.includes(path) ||
+    ROTAS_PUBLICAS.some((r) => path === r || path.startsWith(`${r}/`));
 
   if (!user && !publica) {
     const url = request.nextUrl.clone();

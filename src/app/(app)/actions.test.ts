@@ -50,6 +50,48 @@ describe("confirmarPausa", () => {
   });
 });
 
+describe("confirmarAvisoDeVenda", () => {
+  function clienteComEventos(user: { id: string } | null, error: { message: string } | null = null) {
+    const consulta = {
+      update: vi.fn(() => consulta),
+      eq: vi.fn(() => consulta),
+      in: vi.fn(async () => ({ error })),
+    };
+    const from = vi.fn(() => consulta);
+    createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user } }) }, from });
+    return { from, consulta };
+  }
+
+  it("exige login antes de mexer no aviso", async () => {
+    const { from } = clienteComEventos(null);
+    const { confirmarAvisoDeVenda } = await import("./actions");
+
+    await expect(confirmarAvisoDeVenda("e1")).rejects.toThrow("REDIRECT:/login");
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("encerra só um aviso de venda pendente, do próprio vendedor, e atualiza o sino", async () => {
+    const { from, consulta } = clienteComEventos({ id: "user-1" });
+    const { confirmarAvisoDeVenda } = await import("./actions");
+
+    await expect(confirmarAvisoDeVenda("e1")).resolves.toHaveProperty("ok");
+
+    expect(from).toHaveBeenCalledExactlyOnceWith("eventos_sync");
+    expect(consulta.update).toHaveBeenCalledExactlyOnceWith({ status: "ok", concluido_em: expect.any(String) });
+    expect(consulta.eq.mock.calls).toEqual([["id", "e1"], ["user_id", "user-1"], ["status", "alerta_manual"]]);
+    expect(consulta.in).toHaveBeenCalledWith("acao", ["venda_sem_estoque", "venda_cancelada"]);
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("na falha avisa e mantém o aviso no sino", async () => {
+    clienteComEventos({ id: "user-1" }, { message: "falhou" });
+    const { confirmarAvisoDeVenda } = await import("./actions");
+
+    await expect(confirmarAvisoDeVenda("e1")).resolves.toEqual({ erro: "Não foi possível salvar. Tente de novo." });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
 describe("salvarNomeDaLoja", () => {
   async function salvar(nome: string) {
     const { salvarNomeDaLoja } = await import("./actions");

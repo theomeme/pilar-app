@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   classificarErroCallback,
   classificarErroEnvio,
   classificarErroCodigo,
   emailDoCookie,
   lerCodigo,
+  loginComCodigo,
   mensagemErroLogin,
   mensagemLinkEnviado,
   segundosParaReenvio,
@@ -16,8 +17,29 @@ import {
 } from "./login";
 
 describe("login", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("liga o código só quando LOGIN_COM_CODIGO é 1", () => {
+    vi.stubEnv("LOGIN_COM_CODIGO", "1");
+    expect(loginComCodigo()).toBe(true);
+
+    vi.stubEnv("LOGIN_COM_CODIGO", "true");
+    expect(loginComCodigo()).toBe(false);
+
+    vi.stubEnv("LOGIN_COM_CODIGO", "0");
+    expect(loginComCodigo()).toBe(false);
+
+    vi.stubEnv("LOGIN_COM_CODIGO", "");
+    expect(loginComCodigo()).toBe(false);
+  });
+
   it("monta a mensagem de link enviado com o e-mail", () => {
     expect(mensagemLinkEnviado("vendedor@pilar.test")).toBe(
+      "Enviamos um link de acesso para vendedor@pilar.test. Abra o link neste mesmo navegador.",
+    );
+    expect(mensagemLinkEnviado("vendedor@pilar.test", true)).toBe(
       "Enviamos um link de acesso para vendedor@pilar.test. Abra o link neste mesmo navegador ou digite o código.",
     );
   });
@@ -85,6 +107,9 @@ describe("login", () => {
 
   it("mostra só mensagens em português, sem código técnico", () => {
     expect(mensagemErroLogin("limite")).toBe(MENSAGEM_LIMITE_HORA);
+    expect(mensagemErroLogin("navegador")).toBe(
+      "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.",
+    );
     expect(mensagemErroLogin("navegador")).toBe(MENSAGEM_OUTRO_NAVEGADOR);
     expect(mensagemErroLogin("link")).toBe(MENSAGEM_LINK_EXPIRADO);
     expect(mensagemErroLogin("envio")).toBe(MENSAGEM_FALHA_ENVIO);

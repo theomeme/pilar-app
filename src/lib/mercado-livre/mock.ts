@@ -56,3 +56,29 @@ export const ANUNCIOS_SIMULADOS = [
     permalink: "https://produto.mercadolivre.com.br/MLB1003",
   },
 ];
+
+/**
+ * Uma jaqueta vendida e paga. O número do pedido é o instante da venda em milissegundos, então cada
+ * clique em "Simular venda no Mercado Livre" cria um pedido novo.
+ */
+export const pedidoSimulado = (id: string) => ({
+  id,
+  status: "paid",
+  date_closed: new Date(Number(id)).toISOString(),
+  seller: { id: USUARIO_SIMULADO.id },
+  order_items: [{ item: { id: "MLB1001" }, quantity: 1, unit_price: 100 }],
+});
+
+export const COOKIE_VENDA_SIMULADA = "pilar_venda_simulada";
+
+/** O cookie só vale para o vendedor que pediu a venda anterior. */
+export function lerVendaSimulada(valor: string | undefined, userId: string): string | null {
+  const [dono, em] = valor?.split(".") ?? [];
+  return dono === userId && /^\d+$/.test(em ?? "") ? em : null;
+}
+
+export function pedidoSimuladoNoPeriodo(id: string, de: Date, ate: Date | null) {
+  const quando = Number(id);
+  if (!Number.isFinite(quando) || quando < de.getTime() || (ate && quando >= ate.getTime())) return null;
+  return pedidoSimulado(id);
+}

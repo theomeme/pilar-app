@@ -13,7 +13,7 @@ export const MENSAGEM_FALHA_ENVIO = "Não foi possível enviar o link. Tente de 
 export const MENSAGEM_LIMITE_HORA =
   "Muitos pedidos de link em pouco tempo. Espere um pouco e tente de novo. Se um link já chegou, use o mais recente.";
 export const MENSAGEM_OUTRO_NAVEGADOR =
-  "Não conseguimos concluir o login com esse link. Abra o link no mesmo navegador em que você pediu, ou peça um novo aqui.";
+  "Esse link foi aberto em outro navegador ou aparelho e não vale mais. Peça um novo link abaixo e abra no mesmo navegador em que você pediu.";
 export const MENSAGEM_LINK_EXPIRADO = "Esse link expirou ou já foi usado. Peça um novo abaixo.";
 
 export const MENSAGEM_CODIGO_FORMATO = "Digite o código numérico que chegou no e-mail.";
@@ -24,6 +24,13 @@ export const MENSAGEM_CODIGO_RECUSADO =
 export const MENSAGEM_CODIGO_TENTATIVAS =
   "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo, ou use o link do e-mail.";
 export const MENSAGEM_CODIGO_FALHA = "Não foi possível conferir o código. Tente de novo.";
+export const MENSAGEM_CODIGO_INDISPONIVEL =
+  "O acesso por código não está disponível. Use o link do e-mail.";
+
+/** Só o valor `1` liga o código. Qualquer outro valor, ou a ausência, deixa o login só com o link. */
+export function loginComCodigo(): boolean {
+  return process.env.LOGIN_COM_CODIGO === "1";
+}
 
 export type ErroAuth = {
   message?: string;
@@ -36,8 +43,11 @@ export type FalhaEnvio = "espera" | "limite" | "falha";
 export type FalhaCallback = "navegador" | "link";
 export type FalhaCodigo = "errado" | "vencido" | "recusado" | "tentativas" | "falha";
 
-export function mensagemLinkEnviado(email: string): string {
-  return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador ou digite o código.`;
+export function mensagemLinkEnviado(email: string, comCodigo = false): string {
+  if (comCodigo) {
+    return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador ou digite o código.`;
+  }
+  return `Enviamos um link de acesso para ${email}. Abra o link neste mesmo navegador.`;
 }
 
 export function mensagemErroLogin(erro: string | undefined): string | null {

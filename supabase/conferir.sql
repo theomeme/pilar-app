@@ -12,7 +12,7 @@ with
      where table_schema = 'public'
   ),
   funcoes as (
-    select proname as nome, proargnames as parametros, proconfig as opcoes
+    select proname as nome, proargnames as parametros, proconfig as opcoes, prosrc as codigo
       from pg_proc
      where pronamespace = 'public'::regnamespace
   ),
@@ -56,6 +56,30 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       (select definicao ~ 'preco_centavos IS NULL\)? AND \(?p\.quantidade > 0' from painel)),
     ('0015_foto_do_anuncio.sql',
       exists (select from colunas where nome = 'anuncios.foto_url')
-      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and 'p_foto_url' = any (parametros)))
+      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and 'p_foto_url' = any (parametros))),
+    ('0016_base_sincronizacao.sql',
+      to_regclass('public.sincronizacao_conta') is not null
+      and exists (select from colunas where nome = 'anuncios.criado_em')
+      and (select count(*) = 3 from funcoes
+            where nome in ('registrar_venda_manual', 'juntar_pecas', 'salvar_peca') and codigo ~ 'agendar_pausas')),
+    ('0017_baixa_vendas_mercado_livre.sql',
+      exists (select from colunas where nome = 'pedidos.quantidade_baixada')
+      and (select count(*) = 3 from funcoes
+            where nome in ('registrar_venda_mercado_livre', 'marcar_venda_cancelada', 'limpar_erro_ao_reconectar'))),
+    ('0018_escolha_vendas_baixa.sql',
+      exists (select from colunas where nome = 'sincronizacao_conta.vendas_desde')
+      and to_regclass('public.ponto_baixa_loja') is not null
+      and exists (select from funcoes where nome = 'ligar_baixa_vendas' and codigo ~ 'ponto_baixa_loja.*excluded\.vendas_desde')
+      and exists (select from funcoes where nome = 'ligar_baixa_vendas' and codigo ~ 'not s.vendas_ativas')
+      and exists (select from funcoes where nome = 'registrar_venda_mercado_livre' and codigo ~ 'antes_do_corte')
+      and exists (select from funcoes where nome = 'configurar_sincronizacao' and codigo ~ 'ligar_pela_escolha')
+      and to_regclass('public.controle_aviso_ml') is not null
+      and exists (select from funcoes where nome = 'reservar_aviso_pedido' and codigo ~ '15 seconds' and codigo ~ 'quantidade < 30' and codigo ~ 'loja_id = p_loja_id')),
+    ('0019_religar_anuncios_reconectar.sql',
+      exists (select from colunas where nome = 'anuncios.loja_id')
+      and exists (select from funcoes where nome = 'guardar_loja_dos_anuncios' and codigo ~ 'user_id = old.user_id')
+      and exists (select from funcoes where nome = 'religar_anuncios_da_loja' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = new.id_externo')
+      and exists (select from funcoes where nome = 'trocar_loja_dos_anuncios' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = old.id_externo' and codigo ~ 'loja_id = new.id_externo')
+      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and codigo ~ 'loja_id'))
   ) as conferencia (migration, aplicada)
  order by migration;

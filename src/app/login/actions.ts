@@ -7,14 +7,16 @@ import { gravarConfirmacao, limparConfirmacao } from "@/lib/confirmacao-login";
 import {
   COOKIE_EMAIL_LOGIN,
   MENSAGEM_CODIGO_FORMATO,
+  MENSAGEM_CODIGO_INDISPONIVEL,
   MENSAGEM_EMAIL_VAZIO,
   classificarErroCodigo,
   classificarErroEnvio,
   emailDoCookie,
   lerCodigo,
+  loginComCodigo,
   mensagemErroCodigo,
 } from "@/lib/login";
-import { createClient } from "@/lib/supabase/server";
+import { createClienteLogin } from "@/lib/supabase/server";
 import { urlRetornoAuth } from "@/lib/url-retorno-auth";
 
 export type EstadoCodigo = { erro: string } | undefined;
@@ -25,8 +27,8 @@ export async function enviarLink(formData: FormData) {
   const email = emailForm || emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
   if (!email) redirect("/login?erro=email");
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({
+  const supabase = await createClienteLogin();
+  const { error } = await supabase.signInWithOtp({
     email,
     options: {
       emailRedirectTo: urlRetornoAuth(),
@@ -52,6 +54,8 @@ export async function enviarLink(formData: FormData) {
 
 // O código não depende do navegador que fez o pedido, ao contrário do link (PKCE).
 export async function entrarComCodigo(_: EstadoCodigo, formData: FormData): Promise<EstadoCodigo> {
+  if (!loginComCodigo()) return { erro: MENSAGEM_CODIGO_INDISPONIVEL };
+
   const email = emailDoCookie(String(formData.get("email") ?? ""));
   if (!email) return { erro: MENSAGEM_EMAIL_VAZIO };
 
@@ -60,8 +64,8 @@ export async function entrarComCodigo(_: EstadoCodigo, formData: FormData): Prom
   const token = lerCodigo(String(formData.get("codigo") ?? ""));
   if (!token) return { erro: MENSAGEM_CODIGO_FORMATO };
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+  const supabase = await createClienteLogin();
+  const { error } = await supabase.verifyOtp({ email, token, type: "email" });
   if (error) {
     const enviadoEm = Number(formData.get("enviado_em") ?? 0);
     return { erro: mensagemErroCodigo(classificarErroCodigo(error, enviadoEm)) };

@@ -27,7 +27,8 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 
 - Next.js (App Router) + TypeScript + Tailwind v4, alias `@/*` para `src/*`.
 - Supabase: Postgres + login por link no e-mail (`@supabase/ssr`).
-- Próximas etapas: Inngest (fila de sincronização), Vercel (deploy), Resend (alertas por e-mail).
+- Sincronização: fila no próprio Postgres e agendamento pelo Supabase Cron ([como ligar](README.md#sincronização-automática)).
+- Próximas etapas: Vercel (deploy), Resend (alertas por e-mail).
 
 ## Convenções
 
@@ -36,8 +37,8 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - **Dinheiro sempre em centavos inteiros** (`*_centavos`). Converta só na borda com `reais()`, `paraCentavos()` e `centavosParaCampo()` de `src/lib/dinheiro.ts`.
 - **Estilos:** reuse as classes de `src/components/estilos.ts` (`campo`, `botao`, `cartao`, `selo`, `titulo`...) e as cores por papel de `src/app/globals.css` (`bg-superficie`, `text-suave`, `text-erro`...), que já trocam no tema escuro. Use `dark:` só para o que não é cor.
 - **Supabase:**
-  - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`.
-  - Mutações ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
+  - No servidor, use `createClient` de `@/lib/supabase/server`; no navegador, `@/lib/supabase/client`. A rotina sem vendedor logado (`src/lib/sincronizacao/`) usa `@/lib/supabase/sincronizacao`, que ignora a RLS: filtre toda consulta por `user_id`.
+  - Mutações pedidas pelo vendedor ficam em Server Actions (`actions.ts` ao lado da página), que retornam `{ erro }` ou `{ ok }` e chamam `revalidatePath`.
   - Toda tabela tem `user_id` e **RLS** para o vendedor ver só os próprios dados. Tabela nova sem RLS não entra.
   - Tabela ou view nova, ou recriada, leva na mesma migration um `grant` para `authenticated`, só com o que o app usa. O Supabase não libera mais sozinho, e quem confere é `src/testes/permissoes.test.ts`.
   - Operações que precisam ser atômicas (ex.: baixar estoque e pausar anúncios) vão em função SQL (`registrar_venda_manual`, `salvar_peca`), não em várias chamadas do cliente.
@@ -51,7 +52,7 @@ Variáveis de ambiente: copie `.env.example` para `.env.local`. Nunca commite se
 - `pedidos` registra vendas; `eventos_sync` é o log de cada ação de sincronização (pausar, alertar, reenviar).
 - View `valor_estoque`: preço de venda × quantidade. Peças em estoque sem preço de venda ficam de fora do total e são contadas em `pecas_sem_preco`. Peças com estoque e anúncio, mas nenhum ativo, também ficam de fora e são contadas em `pecas_pausadas`.
 
-Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada.
+Regra de ouro da sincronização: venda em um canal baixa o estoque do produto e, se zerar, pausa os anúncios ativos nos outros canais (no Enjoei, alerta o vendedor para pausar à mão). Toda ação gera um evento em `eventos_sync` e pode ser reenviada. Função SQL que zera o estoque chama `agendar_pausas`, para a regra não variar conforme o caminho da venda.
 
 ## Integrações (planejadas)
 

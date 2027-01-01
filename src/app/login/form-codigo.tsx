@@ -57,7 +57,7 @@ export function FormCodigo({
         <p id="codigo-erro" role="alert" className="text-sm text-erro">{estado.erro}</p>
       )}
       <p id="codigo-ajuda" className="text-sm leading-relaxed text-suave">
-        O código funciona em qualquer navegador ou aparelho. Se o e-mail não trouxer um código, use o link.
+        O código funciona em qualquer navegador ou aparelho.
       </p>
       <button type="submit" disabled={enviando} className={`${botao} w-full`}>
         {enviando ? "Entrando..." : "Entrar"}

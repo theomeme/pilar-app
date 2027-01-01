@@ -1,12 +1,12 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const createClient = vi.fn();
+const createClienteLogin = vi.fn();
 const exchangeCodeForSession = vi.fn();
 const cookieStore = { set: vi.fn() };
 
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClient() }));
+vi.mock("@/lib/supabase/server", () => ({ createClienteLogin: () => createClienteLogin() }));
 
 function pedido(url: string, cookie?: string) {
   const headers = new Headers();
@@ -17,8 +17,8 @@ function pedido(url: string, cookie?: string) {
 describe("callback do login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    createClient.mockResolvedValue({
-      auth: { exchangeCodeForSession },
+    createClienteLogin.mockResolvedValue({
+      exchangeCodeForSession,
     });
   });
 

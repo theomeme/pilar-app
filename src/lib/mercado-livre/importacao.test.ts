@@ -259,12 +259,12 @@ describe("importação do Mercado Livre", () => {
       maybeSingle: vi.fn(async () => (falha === "a leitura da conta" ? { data: null, error } : { data: conta, error: null })),
       then: (resolve: (valor: object) => unknown) => Promise.resolve({ data: null, error }).then(resolve),
     };
-    const client = { from: vi.fn(() => consulta), rpc: vi.fn() };
+    const client = { from: vi.fn(() => consulta), rpc: vi.fn(async () => ({ data: true, error: null })) };
 
     await expect(importarAnunciosMercadoLivre(client as never, "user-1")).resolves.toEqual({
       ok: false,
       erro: "Não foi possível importar os anúncios. Tente de novo.",
     });
-    expect(client.rpc).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalledWith("importar_anuncio_mercado_livre", expect.anything());
   });
 });
