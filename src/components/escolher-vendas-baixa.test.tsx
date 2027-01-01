@@ -5,7 +5,10 @@ import { EscolherVendasBaixa } from "./escolher-vendas-baixa";
 const ponto = { desde: null, importadaEm: "2026-12-25T17:00:00Z" };
 
 describe("EscolherVendasBaixa", () => {
-  it("abre a janela sem opção marcada e só liga depois da escolha", async () => {
+  it.each([
+    [/Desde a importação/, false],
+    [/Só a partir de agora/, true],
+  ])("abre a janela sem opção marcada e só liga depois da escolha: %s", async (opcao, desdeAgora) => {
     const ligar = vi.fn(async () => ({ ok: "Ligada." }));
     render(<EscolherVendasBaixa ligar={ligar} ponto={ponto} temAnuncios />);
 
@@ -17,10 +20,10 @@ describe("EscolherVendasBaixa", () => {
     expect(screen.getByRole("button", { name: "Ligar baixa automática" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
 
-    fireEvent.click(screen.getByRole("radio", { name: /Desde a importação/ }));
+    fireEvent.click(screen.getByRole("radio", { name: opcao }));
     fireEvent.click(screen.getByRole("button", { name: "Ligar baixa automática" }));
 
-    await waitFor(() => expect(ligar).toHaveBeenCalledExactlyOnceWith(false));
+    await waitFor(() => expect(ligar).toHaveBeenCalledExactlyOnceWith(desdeAgora));
   });
 
   it("ao religar, a primeira opção parte do ponto já gravado", () => {

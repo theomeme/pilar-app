@@ -103,7 +103,7 @@ describe.each([
 
     beforeEach(async () => {
       await configurar(ana, { vendas: true, pausa: true });
-      await banco.comoServidor("update sincronizacao_conta set vendas_conferidas_em = now(), ultimo_erro = 'sem_permissao'");
+      await banco.comoServidor("update sincronizacao_conta set vendas_conferidas_em = now(), vendas_desde = now(), ultimo_erro = 'sem_permissao'");
     });
 
     it("reconectar a mesma loja mantém as opções", async () => {
@@ -113,11 +113,12 @@ describe.each([
       expect(await conferidaEm()).not.toBeNull();
     });
 
-    it("conectar outra loja desliga tudo e recomeça a conferência", async () => {
+    it("conectar outra loja desliga tudo, recomeça a conferência e esquece o corte", async () => {
       await banco.como(ana, "update contas_canal set id_externo = 'outra-loja'");
 
       expect(await opcoes()).toEqual([{ vendas_ativas: false, pausa_ativa: false }]);
       expect(await conferidaEm()).toBeNull();
+      expect(await banco.conferir("select vendas_desde from sincronizacao_conta")).toEqual([{ vendas_desde: null }]);
     });
 
     it("desconectar apaga a configuração", async () => {

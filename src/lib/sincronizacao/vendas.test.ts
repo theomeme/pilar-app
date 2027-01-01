@@ -35,10 +35,12 @@ type Respostas = {
   ml?: (url: URL) => Response | undefined;
   contas?: object[];
   tokens?: object;
+  /** Falso: o ponto de partida mudou no banco, e a gravação não acha a linha. */
+  gravou?: boolean;
 };
 
 /** O Supabase e o Mercado Livre, os dois pelo `fetch`. */
-function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens }: Respostas = {}) {
+function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens, gravou = true }: Respostas = {}) {
   const mercadoLivre = apiFalsa(itens, [], pedidos);
   vi.stubGlobal("fetch", async (endereco: string | URL, opcoes: RequestInit = {}) => {
     const url = new URL(endereco);
@@ -57,7 +59,7 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
     }
     if (opcoes.method === "PATCH") {
       gravacoes.push({ tabela, filtros: Object.fromEntries(url.searchParams), campos: JSON.parse(String(opcoes.body)) });
-      return Response.json([{ conta_id: "conta-1" }]);
+      return Response.json(gravou ? [{ conta_id: "conta-1" }] : []);
     }
 
     consultas.push(url);
@@ -171,7 +173,30 @@ describe("conferência das vendas", () => {
     expect(new Set(vendidos())).toEqual(new Set(pedidos.map(({ id }) => String(id))));
     expect(conferidasEm()).toEqual([...conferidasEm()].sort());
     expect(conferidasEm().at(-1)).toBe(AGORA);
+    // Cada janela só grava se o banco ainda estiver no ponto que a anterior deixou.
+    expect(gravacoes.map(({ filtros }) => filtros.vendas_conferidas_em))
+      .toEqual(["is.null", ...conferidasEm().slice(0, -1).map((ponto) => `eq.${ponto}`)]);
     expect(consultas.find((url) => url.searchParams.get("select") === "criado_em")?.searchParams.get("user_id")).toBe("eq.user-1");
+  });
+
+  it("para na primeira janela se o ponto de partida mudou no meio", async () => {
+    servidores({ gravou: false });
+
+    await conferir({ vendas_conferidas_em: null });
+
+    expect(pedidosAoMl).toHaveLength(1);
+    expect(gravacoes).toHaveLength(1);
+  });
+
+  it.each([
+    ["baixada", "descontada"],
+    ["antes_do_corte", "ignorada"],
+  ])("no modo simulado, a venda anterior que o banco chama de %s aparece como %s", async (doBanco, naTela) => {
+    vi.stubEnv("ML_MOCK", "1");
+    servidores({ rpc: () => doBanco });
+
+    const venda = String(Date.parse("2026-12-29T15:16:00Z"));
+    await expect(processarVendas(createClienteSincronizacao(), { ...ligada }, Date.now() + 40_000, venda)).resolves.toBe(naTela);
   });
 
   it("se uma janela falha, guarda só até a anterior e a próxima execução continua dali", async () => {

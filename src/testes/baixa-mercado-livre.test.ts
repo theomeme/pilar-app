@@ -153,6 +153,19 @@ describe.each([
     ]);
   });
 
+  it("ligar pela primeira vez só a partir de agora já grava o corte e de onde conferir", async () => {
+    const conta = await conectar(beto);
+    const peca = await importar("MLB1", { quantidade: 5, vendedor: beto, conta });
+    await banco.como(beto, "select ligar_baixa_vendas(true)");
+
+    const [{ desde, conferida }] = await banco.conferir<{ desde: string; conferida: string }>(
+      "select vendas_desde::text as desde, vendas_conferidas_em::text as conferida from sincronizacao_conta where user_id = $1", [beto]);
+    expect(desde).not.toBeNull();
+    expect(conferida).toBe(desde);
+    expect(await vender({ vendedor: beto, conta, em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+    expect(await estoque(peca)).toBe(5);
+  });
+
   it("só a partir de agora ignora a venda anterior ao corte, mesmo sem a folga da importação", async () => {
     const peca = await importar("MLB1", { quantidade: 5 });
     await ligar(ana, false);
@@ -193,8 +206,18 @@ describe.each([
     expect(await banco.conferir("select vendas_desde::text as desde, vendas_conferidas_em::text as conferida from sincronizacao_conta")).toEqual(antes);
   });
 
-  it("configurar_sincronizacao não liga mais a baixa", async () => {
+  it("religar sem mover o corte continua de onde a conferência parou", async () => {
+    await banco.comoServidor("update sincronizacao_conta set vendas_conferidas_em = '2026-12-29T17:05:00Z'");
     await ligar(ana, false);
+    await ligar(ana);
+
+    expect(await banco.conferir("select vendas_conferidas_em = '2026-12-29T17:05:00Z' as mantida from sincronizacao_conta"))
+      .toEqual([{ mantida: true }]);
+  });
+
+  it("só liga com uma das duas escolhas", async () => {
+    await ligar(ana, false);
+    await expect(banco.como(ana, "select ligar_baixa_vendas(null)")).rejects.toThrow("escolha_invalida");
     await expect(banco.como(ana, "select configurar_sincronizacao(true)")).rejects.toThrow("ligar_pela_escolha");
   });
 

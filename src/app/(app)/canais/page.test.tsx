@@ -247,6 +247,20 @@ describe("Canais de venda", () => {
       expect(screen.getByRole("dialog", { name: "Quais vendas descontar do estoque?" })).toBeInTheDocument();
     });
 
+    it.each([
+      ["a importação, se nunca ligou", null, "Desde a importação, em 25/12/2026"],
+      ["o corte, se ainda não conferiu", { vendas_conferidas_em: null, vendas_desde: "2026-12-28T10:00:00Z" }, "Desde 28/12/2026, 07:00"],
+      ["a última conferência", { vendas_conferidas_em: "2026-12-29T17:05:00Z", vendas_desde: "2026-12-28T10:00:00Z" }, "Desde 29/12/2026, 14:05"],
+    ])("a primeira escolha parte de onde a baixa vai descontar: %s", async (_, situacao, titulo) => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      const data = situacao && { vendas_ativas: false, pausa_ativa: false, ...situacao };
+      createClient.mockResolvedValue(clienteCanais({ sincronizacao: { data, error: null } }));
+      await renderCanais();
+
+      fireEvent.click(canal("Mercado Livre").getByRole("button", { name: "Ligar" }));
+      expect(screen.getByText(titulo)).toBeInTheDocument();
+    });
+
     it("se a contagem dos anúncios falha, avisa em vez de ligar sem a escolha", async () => {
       vi.stubEnv("SYNC_VENDAS", "1");
       createClient.mockResolvedValue(clienteCanais({ importados: { count: null, error: { code: "57014" } } }));
