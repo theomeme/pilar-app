@@ -41,10 +41,12 @@ type Respostas = {
   tokens?: object;
   /** Falso: o ponto de partida mudou no banco, e a gravação não acha a linha. */
   gravou?: boolean;
+  /** O delete que libera o aviso do pedido falha. */
+  falhaAoLiberar?: boolean;
 };
 
 /** O Supabase e o Mercado Livre, os dois pelo `fetch`. */
-function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens, gravou = true, controle: linhas = [] }: Respostas = {}) {
+function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas = [], tokens, gravou = true, falhaAoLiberar = false, controle: linhas = [] }: Respostas = {}) {
   controle = linhas;
   const mercadoLivre = apiFalsa(itens, [], pedidos);
   vi.stubGlobal("fetch", async (endereco: string | URL, opcoes: RequestInit = {}) => {
@@ -68,6 +70,7 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
     }
     if (opcoes.method === "DELETE") {
       apagados.push({ tabela, filtros: Object.fromEntries(url.searchParams) });
+      if (falhaAoLiberar) return Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 });
       return new Response(null, { status: 204 });
     }
 
@@ -402,6 +405,22 @@ describe("um pedido só", () => {
 
     expect(vendidos()).toEqual([]);
     expect(apagados).toEqual([liberado]);
+  });
+
+  it("se o banco não libera o aviso, o pedido segue e o log leva só o código", async () => {
+    servidores({
+      contas: contas.slice(0, 1),
+      pedidos: [pedidoFalso(200, { status: "payment_in_process" })],
+      falhaAoLiberar: true,
+    });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 0 });
+
+    expect(apagados).toEqual([liberado]);
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Sincronização: não foi possível liberar o aviso do pedido 200 da loja 1001 (57014).",
+    );
+    expect(log.mock.calls.flat().join(" ")).not.toMatch(/COMPRADOR|token|secreto|timeout/i);
   });
 
   it.each(["paid", "cancelled"])("o pedido já resolvido (%s) segura os avisos repetidos", async (status) => {
