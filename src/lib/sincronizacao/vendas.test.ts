@@ -81,8 +81,8 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
   });
 }
 
-const conferir = (conta: Partial<ContaSincronizada> = {}, prazo = Date.now() + 40_000) =>
-  processarVendas(createClienteSincronizacao(), { ...ligada, ...conta }, prazo);
+const conferir = (conta: Partial<ContaSincronizada> = {}, prazo = Date.now() + 40_000, vendaSimuladaEm?: string) =>
+  processarVendas(createClienteSincronizacao(), { ...ligada, ...conta }, prazo, vendaSimuladaEm);
 const conferidasEm = () =>
   gravacoes.filter(({ campos }) => campos.vendas_conferidas_em).map(({ campos }) => campos.vendas_conferidas_em);
 const errosGravados = () => gravacoes.map(({ campos }) => campos.ultimo_erro).filter(Boolean);
@@ -111,6 +111,14 @@ afterEach(() => {
 });
 
 describe("conferência das vendas", () => {
+  it("a venda anterior simulada já registrada não aparece como ignorada", async () => {
+    vi.stubEnv("ML_MOCK", "1");
+    const quando = String(Date.parse("2026-12-29T15:16:00Z"));
+    servidores({ rpc: () => "repetida" });
+
+    await expect(conferir({}, Date.now() + 40_000, quando)).resolves.toBe("ja_descontada");
+  });
+
   it("recupera a venda cujo aviso se perdeu e guarda até onde leu", async () => {
     servidores({
       pedidos: [pedidoFalso(200, {

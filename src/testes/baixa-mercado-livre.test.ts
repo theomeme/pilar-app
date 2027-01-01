@@ -232,6 +232,42 @@ describe.each([
     expect(await estoque(peca)).toBe(4);
   });
 
+  it("depois de reconectar a mesma loja, a venda ignorada pelo corte continua de fora", async () => {
+    const peca = await importar("MLB1", { quantidade: 5 });
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const [{ desde }] = await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta");
+    expect(await vender({ em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+
+    await banco.como(ana, "delete from contas_canal");
+    expect(await banco.conferir("select 1 from sincronizacao_conta")).toEqual([]);
+    expect(await banco.como(ana, "select vendas_desde::text as desde from ponto_baixa_loja")).toEqual([{ desde }]);
+
+    const conta = await conectar(ana);
+    await banco.como(ana, "select ligar_baixa_vendas(false)");
+
+    expect((await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta"))[0].desde).toBe(desde);
+    expect(await vender({ conta, em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+    expect(await estoque(peca)).toBe(5);
+  });
+
+  it("outra loja começa do zero e pode descontar a venda que a loja anterior ignorou", async () => {
+    const peca = await importar("MLB1", { quantidade: 5 });
+    await ligar(ana, false);
+    await banco.como(ana, "select ligar_baixa_vendas(true)");
+    const [{ desde }] = await banco.conferir<{ desde: string }>("select vendas_desde::text as desde from sincronizacao_conta");
+    expect(await vender({ em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("antes_do_corte");
+
+    await banco.como(ana, "delete from contas_canal");
+    const conta = (await banco.como<{ id: string }>(ana,
+      "insert into contas_canal (user_id, canal, id_externo) values ($1, 'mercado_livre', '2002') returning id", [ana]))[0].id;
+    await banco.como(ana, "select ligar_baixa_vendas(false)");
+
+    expect((await banco.conferir<{ desde: string | null }>("select vendas_desde::text as desde from sincronizacao_conta"))[0].desde).toBeNull();
+    expect(await vender({ conta, em: new Date(Date.parse(desde) - 1000).toISOString() })).toBe("baixada");
+    expect(await estoque(peca)).toBe(4);
+  });
+
   it("desconectar e conectar de novo não desconta a mesma venda outra vez", async () => {
     const peca = await importar("MLB1", { quantidade: 5 });
     await vender();

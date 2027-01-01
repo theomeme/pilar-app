@@ -110,6 +110,11 @@ describe("sincronização em Canais", () => {
       await expect(sincronizarAgora()).resolves.toEqual({
         ok: "Sincronização concluída. A venda anterior não foi encontrada.",
       });
+
+      mocks.processarSincronizacao.mockResolvedValueOnce({ contas: 1, adiadas: 0, falhas: 0, vendaSimulada: "ja_descontada" });
+      await expect(sincronizarAgora()).resolves.toEqual({
+        ok: "Sincronização concluída. A venda anterior já tinha sido descontada.",
+      });
     });
 
     it.each([

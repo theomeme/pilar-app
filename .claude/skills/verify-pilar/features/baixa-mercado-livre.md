@@ -27,6 +27,8 @@ Pré-condições:
 - **Desde a importação.** `Simular venda anterior`, ligue escolhendo a primeira opção, `Sincronizar agora`. Aparece `A venda anterior foi encontrada e descontada.` A Jaqueta simulada perde uma unidade.
 - **Só a partir de agora.** Noutra conta, simule a venda anterior, ligue com a segunda opção e sincronize. Aparece `A venda anterior foi encontrada e ignorada.` O estoque não muda. Se a mensagem não citar a venda, o teste não vale.
 - **Religar.** Desligue e clique em `Ligar` de novo. A primeira opção começa com `Desde` e a data da conferência ou do corte.
+- **Reconectar.** Ligue com `Só a partir de agora`, desconecte e conecte de novo a mesma loja, sem importar. Clique em `Ligar`. A primeira opção começa com `Desde`, não com `Desde a importação`.
+- **Já descontada.** Depois de descontar a venda anterior, toque em `Sincronizar agora` de novo. Aparece `A venda anterior já tinha sido descontada.`
 
 ## Gotchas
 

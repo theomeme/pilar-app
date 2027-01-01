@@ -57,6 +57,7 @@ export async function sincronizarAgora(): Promise<EstadoCanal> {
     if (falhas > 0) return { erro };
     revalidatePath("/", "layout");
     if (vendaSimulada === "descontada") return { ok: "Sincronização concluída. A venda anterior foi encontrada e descontada." };
+    if (vendaSimulada === "ja_descontada") return { ok: "Sincronização concluída. A venda anterior já tinha sido descontada." };
     if (vendaSimulada === "ignorada") return { ok: "Sincronização concluída. A venda anterior foi encontrada e ignorada." };
     if (vendaSimulada === "ausente") return { ok: "Sincronização concluída. A venda anterior não foi encontrada." };
     return { ok: "Sincronização concluída." };

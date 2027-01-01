@@ -177,7 +177,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    | [`0015`](supabase/migrations/0015_foto_do_anuncio.sql) | Guarda o endereço da foto de cada anúncio importado |
    | [`0016`](supabase/migrations/0016_base_sincronizacao.sql) | Prepara a sincronização com o Mercado Livre e pede a pausa sempre que o estoque de uma peça zera |
    | [`0017`](supabase/migrations/0017_baixa_vendas_mercado_livre.sql) | Desconta do estoque cada venda paga no Mercado Livre e avisa quando ela é cancelada ou falta estoque |
-   | [`0018`](supabase/migrations/0018_escolha_vendas_baixa.sql) | Guarda o corte da baixa e impede ligá-la sem escolher quais vendas descontar |
+   | [`0018`](supabase/migrations/0018_escolha_vendas_baixa.sql) | Guarda o corte da baixa, inclusive depois de desconectar, e impede ligá-la sem escolher quais vendas descontar |
 
    Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0014` em seguida.
 
@@ -302,7 +302,7 @@ Com o app aberto, este roteiro passa pelo fluxo principal:
 3. Abra a peça, toque em **Vendi no Enjoei**, informe o preço e confirme a venda.
 4. Volte ao **Painel**. A peça saiu da contagem de estoque.
 
-Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre. Com `SUPABASE_SYNC_KEY` e `SYNC_VENDAS=1`, toque em **Simular venda anterior**, ligue a **Baixa automática** escolhendo o corte e toque em **Sincronizar agora**. Desde a importação, a sincronização diz que a venda anterior foi descontada e a jaqueta perde uma unidade. Só a partir de agora, diz que ela foi ignorada e o estoque não muda. Com a baixa já ligada, **Simular venda no Mercado Livre** desconta na hora.
+Para incluir o Mercado Livre sem usar uma conta real, preencha `ML_MOCK=1` e `ML_TOKEN_KEY` no `.env.local` e reinicie o app. Em **Canais**, toque em **Conectar Mercado Livre** e depois em **Importar anúncios**. Entram duas peças de exemplo, sem nenhuma chamada ao Mercado Livre. Com `SUPABASE_SYNC_KEY` e `SYNC_VENDAS=1`, toque em **Simular venda anterior**, ligue a **Baixa automática** escolhendo o corte e toque em **Sincronizar agora**. Desde a importação, a sincronização diz que a venda anterior foi descontada e a jaqueta perde uma unidade. Só a partir de agora, diz que ela foi ignorada e o estoque não muda. Se a mesma venda já tinha sido descontada, a sincronização seguinte diz isso. Com a baixa já ligada, **Simular venda no Mercado Livre** desconta na hora.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 

@@ -28,7 +28,7 @@ export type Etapa = (supabase: ClienteSincronizacao, conta: ContaSincronizada, p
  * as outras. As vendas vêm antes: são elas que zeram o estoque e pedem as pausas.
  */
 export async function processarSincronizacao({ userId, vendaSimuladaEm }: { userId?: string; vendaSimuladaEm?: string | null } = {}) {
-  const resultado: { contas: number; adiadas: number; falhas: number; vendaSimulada?: "descontada" | "ignorada" | "ausente" } = {
+  const resultado: { contas: number; adiadas: number; falhas: number; vendaSimulada?: "descontada" | "ja_descontada" | "ignorada" | "ausente" } = {
     contas: 0, adiadas: 0, falhas: 0,
   };
   const vendas = sincronizacaoLiberada("vendas");

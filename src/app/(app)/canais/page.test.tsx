@@ -25,11 +25,12 @@ vi.mock("./actions", () => ({
 }));
 
 /** `respostas` troca o que uma consulta devolve. Sem ela, a conta está conectada e nada falha. */
-function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincronizacao" | "importados", object>> = {}) {
+function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincronizacao" | "importados" | "ponto", object>> = {}) {
   const conta = respostas.conta ?? {
     data: {
       id: "conta-1",
       apelido: "LOJA_TESTE",
+      id_externo: "1001",
       access_token_cifrado: cifrar("acesso"),
       refresh_token_cifrado: cifrar("refresh"),
     },
@@ -48,6 +49,13 @@ function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincroniz
           if (tabela === "contas_canal") return { maybeSingle: vi.fn(async () => conta) };
           if (tabela === "sincronizacao_conta") {
             return { maybeSingle: vi.fn(async () => respostas.sincronizacao ?? { data: null, error: null }) };
+          }
+          if (tabela === "ponto_baixa_loja") {
+            return {
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => respostas.ponto ?? { data: null, error: null }),
+              })),
+            };
           }
           if (tabela === "produtos") return Promise.resolve({ count: 5, error: null });
           if (coluna === "canal") {
@@ -259,6 +267,19 @@ describe("Canais de venda", () => {
 
       fireEvent.click(canal("Mercado Livre").getByRole("button", { name: "Ligar" }));
       expect(screen.getByText(titulo)).toBeInTheDocument();
+    });
+
+    it("depois de reconectar a mesma loja, a primeira opção parte do ponto guardado", async () => {
+      vi.stubEnv("SYNC_VENDAS", "1");
+      createClient.mockResolvedValue(clienteCanais({
+        ponto: { data: { vendas_desde: "2026-12-29T17:05:00Z", vendas_conferidas_em: "2026-12-29T18:00:00Z" }, error: null },
+      }));
+      await renderCanais();
+
+      fireEvent.click(canal("Mercado Livre").getByRole("button", { name: "Ligar" }));
+
+      expect(screen.getByText("Desde 29/12/2026, 15:00")).toBeInTheDocument();
+      expect(screen.queryByText(/Desde a importação/)).not.toBeInTheDocument();
     });
 
     it("se a contagem dos anúncios falha, avisa em vez de ligar sem a escolha", async () => {

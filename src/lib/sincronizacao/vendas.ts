@@ -154,7 +154,7 @@ async function conferirVendas(
   conta: ContaSincronizada,
   prazo: number,
   vendaSimuladaEm?: string | null,
-): Promise<"descontada" | "ignorada" | "ausente" | undefined> {
+): Promise<"descontada" | "ja_descontada" | "ignorada" | "ausente" | undefined> {
   const acesso = await obterTokenValido(supabase, conta.user_id);
   if (!acesso.ok) throw new ErroMercadoLivre("reconectar");
 
@@ -166,7 +166,7 @@ async function conferirVendas(
   // Horas cheias, porque o Mercado Livre ignora os minutos do filtro.
   let de = Math.floor((inicio - SOBREPOSICAO_MS) / HORA_MS) * HORA_MS;
   let ilegiveis = 0;
-  let vendaSimulada: "descontada" | "ignorada" | "ausente" | undefined = vendaSimuladaEm ? "ausente" : undefined;
+  let vendaSimulada: "descontada" | "ja_descontada" | "ignorada" | "ausente" | undefined = vendaSimuladaEm ? "ausente" : undefined;
 
   while (Date.now() < prazo) {
     const agora = Date.now();
@@ -180,7 +180,9 @@ async function conferirVendas(
     const resultados = await emLotes(pedidos, (pedido) => registrarPedido(supabase, conta, acesso.idExterno, pedido));
     if (vendaSimuladaEm && pedidos.some((pedido) => pedido.id === vendaSimuladaEm)) {
       const itens = resultados.flat();
-      vendaSimulada = itens.some((item) => item === "baixada" || item === "sem_estoque") ? "descontada" : "ignorada";
+      vendaSimulada = itens.some((item) => item === "baixada" || item === "sem_estoque")
+        ? "descontada"
+        : itens.includes("repetida") ? "ja_descontada" : "ignorada";
     }
     // O vendedor desligou no meio: esta janela não contou, e precisa ser lida de novo quando ele ligar.
     if (resultados.flat().includes("desligada")) return vendaSimulada;

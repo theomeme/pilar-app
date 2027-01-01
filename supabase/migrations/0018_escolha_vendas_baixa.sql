@@ -1,22 +1,99 @@
 -- Escolha de quais vendas descontar ao ligar a baixa automática.
 --
 -- 1. sincronizacao_conta.vendas_desde: corte escolhido. Nulo: vale a data da importação.
--- 2. ligar_baixa_vendas: único caminho para ligar a baixa, com o corte na mesma transação.
--- 3. configurar_sincronizacao deixa de ligar a baixa, para não haver outro caminho.
--- 4. registrar_venda_mercado_livre respeita o corte, sem a folga da importação.
--- 5. Trocar de loja também zera o corte.
+-- 2. ponto_baixa_loja: o mesmo ponto, por vendedor e loja. Desconectar apaga a conta e a
+--    linha de sincronizacao_conta; este ponto fica, para a mesma loja não recomeçar da importação.
+-- 3. ligar_baixa_vendas: único caminho para ligar a baixa, com o corte na mesma transação.
+-- 4. configurar_sincronizacao deixa de ligar a baixa, para não haver outro caminho.
+-- 5. registrar_venda_mercado_livre respeita o corte, sem a folga da importação.
+-- 6. Trocar de loja também zera o corte da conta atual. O ponto da loja anterior continua guardado.
+--
+-- Pode rodar de novo num banco que já tem a versão anterior desta migration.
 
 -- 1. O corte -------------------------------------------------------------------------------------
 
 alter table sincronizacao_conta
-  add column vendas_desde timestamptz; -- nulo: desconta desde a importação, como antes
+  add column if not exists vendas_desde timestamptz; -- nulo: desconta desde a importação, como antes
 
 
--- 2. Ligar a baixa -------------------------------------------------------------------------------
+-- 2. O ponto que sobrevive ao desconectar --------------------------------------------------------
+
+create table if not exists ponto_baixa_loja (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  id_externo text not null, -- id da loja no Mercado Livre
+  vendas_desde timestamptz, -- nulo: a baixa começou desde a importação
+  vendas_conferidas_em timestamptz,
+  primary key (user_id, id_externo)
+);
+
+alter table ponto_baixa_loja enable row level security;
+drop policy if exists "dono" on ponto_baixa_loja;
+create policy "dono" on ponto_baixa_loja
+  for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+revoke all on ponto_baixa_loja from anon, authenticated, service_role;
+grant select on ponto_baixa_loja to authenticated;
+grant select, insert, update on ponto_baixa_loja to service_role;
+
+-- Copia o ponto da conta que ainda está conectada, inclusive se a baixa já foi desligada.
+insert into ponto_baixa_loja (user_id, id_externo, vendas_desde, vendas_conferidas_em)
+select c.user_id, c.id_externo, s.vendas_desde, s.vendas_conferidas_em
+  from sincronizacao_conta s
+  join contas_canal c on c.id = s.conta_id and c.user_id = s.user_id
+ where c.canal = 'mercado_livre'
+   and c.id_externo is not null
+   and (s.vendas_ativas or s.vendas_desde is not null or s.vendas_conferidas_em is not null)
+on conflict (user_id, id_externo) do nothing;
+
+create or replace function guardar_ponto_baixa_loja() returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_loja text;
+begin
+  -- Só grava depois que a baixa desta loja já foi ligada alguma vez.
+  if not new.vendas_ativas and new.vendas_desde is null and new.vendas_conferidas_em is null then
+    return null;
+  end if;
+
+  select id_externo into v_loja
+    from contas_canal
+   where id = new.conta_id
+     and user_id = new.user_id
+     and canal = 'mercado_livre';
+
+  if v_loja is null then
+    return null;
+  end if;
+
+  insert into ponto_baixa_loja (user_id, id_externo, vendas_desde, vendas_conferidas_em)
+  values (new.user_id, v_loja, new.vendas_desde, new.vendas_conferidas_em)
+  on conflict (user_id, id_externo) do update
+     set vendas_desde = excluded.vendas_desde,
+         vendas_conferidas_em = excluded.vendas_conferidas_em;
+  return null;
+end;
+$$;
+
+revoke execute on function guardar_ponto_baixa_loja() from public, anon, authenticated;
+
+drop trigger if exists sincronizacao_conta_guardar_ponto on sincronizacao_conta;
+create trigger sincronizacao_conta_guardar_ponto
+  after insert or update of vendas_ativas, vendas_desde, vendas_conferidas_em
+  on sincronizacao_conta
+  for each row
+  execute function guardar_ponto_baixa_loja();
+
+
+-- 3. Ligar a baixa -------------------------------------------------------------------------------
 
 -- p_desde_agora verdadeiro: o corte e a conferência começam agora.
--- Falso: na primeira vez não há corte; ao religar, mantém o corte e o ponto da conferência.
-create function ligar_baixa_vendas(p_desde_agora boolean) returns void
+-- Falso: na primeira vez desta loja não há corte; ao religar, inclusive depois de reconectar
+-- a mesma loja, mantém o corte e o ponto da conferência.
+create or replace function ligar_baixa_vendas(p_desde_agora boolean) returns void
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -24,6 +101,9 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_conta uuid;
+  v_loja text;
+  v_desde timestamptz;
+  v_conferida timestamptz;
 begin
   if v_user is null then
     raise exception 'nao_autenticado';
@@ -32,7 +112,7 @@ begin
     raise exception 'escolha_invalida';
   end if;
 
-  select id into v_conta
+  select id, id_externo into v_conta, v_loja
     from contas_canal
    where user_id = v_user
      and canal = 'mercado_livre';
@@ -41,13 +121,22 @@ begin
     raise exception 'conta_nao_encontrada';
   end if;
 
+  -- Desconectar apagou a linha da conta. O ponto desta loja, se já houve baixa, volta com ela.
+  if not p_desde_agora and v_loja is not null then
+    select vendas_desde, vendas_conferidas_em
+      into v_desde, v_conferida
+      from ponto_baixa_loja
+     where user_id = v_user
+       and id_externo = v_loja;
+  end if;
+
   insert into sincronizacao_conta as s (conta_id, user_id, vendas_ativas, vendas_desde, vendas_conferidas_em)
   values (
     v_conta,
     v_user,
     true,
-    case when p_desde_agora then now() end,
-    case when p_desde_agora then now() end
+    case when p_desde_agora then now() else v_desde end,
+    case when p_desde_agora then now() else v_conferida end
   )
   on conflict (conta_id) do update
      set vendas_ativas = true,
@@ -63,7 +152,7 @@ revoke execute on function ligar_baixa_vendas(boolean) from public, anon;
 grant execute on function ligar_baixa_vendas(boolean) to authenticated;
 
 
--- 3. configurar_sincronizacao só desliga a baixa -------------------------------------------------
+-- 4. configurar_sincronizacao só desliga a baixa -------------------------------------------------
 
 create or replace function configurar_sincronizacao(p_vendas boolean default null, p_pausa boolean default null)
 returns void
@@ -108,7 +197,7 @@ revoke execute on function configurar_sincronizacao(boolean, boolean) from publi
 grant execute on function configurar_sincronizacao(boolean, boolean) to authenticated;
 
 
--- 4. O corte na hora de descontar ----------------------------------------------------------------
+-- 5. O corte na hora de descontar ----------------------------------------------------------------
 
 create or replace function registrar_venda_mercado_livre(
   p_user_id uuid,
@@ -234,7 +323,7 @@ grant execute on function registrar_venda_mercado_livre(uuid, uuid, text, text, 
   to service_role;
 
 
--- 5. Outra loja ----------------------------------------------------------------------------------
+-- 6. Outra loja ----------------------------------------------------------------------------------
 
 create or replace function desligar_sincronizacao_ao_trocar_loja() returns trigger
 language plpgsql

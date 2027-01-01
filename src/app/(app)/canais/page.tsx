@@ -33,7 +33,7 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
     // Já `count` vem null em qualquer falha.
     { count: enjoei },
   ] = await Promise.all([
-    supabase.from("contas_canal").select("id, apelido, access_token_cifrado, refresh_token_cifrado")
+    supabase.from("contas_canal").select("id, apelido, id_externo, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
     supabase.from("anuncios").select("id", { count: "exact", head: true })
       .eq("canal", "enjoei").not("produto_id", "is", null),
@@ -42,7 +42,7 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
   const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
   const conectada = Boolean(conta) && !reconectar;
   const liberadas = (["vendas", "pausa"] as const).filter(sincronizacaoLiberada);
-  const [ativos, vinculadas, atualizacao, sincronizacao, importados, primeiraImportacao] = conta ? await Promise.all([
+  const [ativos, vinculadas, atualizacao, sincronizacao, importados, primeiraImportacao, pontoLoja] = conta ? await Promise.all([
     supabase.from("anuncios").select("id", { count: "exact", head: true })
       .eq("conta_id", conta.id).eq("status", "ativo"),
     supabase.from("produtos").select("id, anuncios!inner()", { count: "exact", head: true })
@@ -59,12 +59,23 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
       .eq("user_id", user.id).eq("canal", "mercado_livre"),
     supabase.from("anuncios").select("criado_em")
       .eq("user_id", user.id).eq("canal", "mercado_livre").order("criado_em").limit(1).maybeSingle(),
-  ]) : [null, null, null, null, null, null];
+    // Desconectar apaga sincronizacao_conta. O ponto desta loja continua em ponto_baixa_loja.
+    liberadas.length > 0 && conta.id_externo
+      ? supabase.from("ponto_baixa_loja").select("vendas_desde, vendas_conferidas_em")
+        .eq("user_id", user.id).eq("id_externo", conta.id_externo).maybeSingle()
+      : null,
+  ]) : [null, null, null, null, null, null, null];
   const situacao = sincronizacao?.data;
   const anunciosImportados = importados?.count;
   const falhaDosAnuncios = Boolean(
-    sincronizacao && (importados?.error || anunciosImportados == null || primeiraImportacao?.error),
+    sincronizacao && (importados?.error || anunciosImportados == null || primeiraImportacao?.error || pontoLoja?.error),
   );
+  const pontoSalvo = pontoLoja?.data;
+  const desde = situacao?.vendas_conferidas_em
+    ?? situacao?.vendas_desde
+    ?? pontoSalvo?.vendas_conferidas_em
+    ?? pontoSalvo?.vendas_desde
+    ?? null;
   const opcoes = liberadas.map((opcao) => ({
     opcao,
     ligada: Boolean(opcao === "vendas" ? situacao?.vendas_ativas : situacao?.pausa_ativa),
@@ -138,8 +149,9 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
                   configurar={configurarSincronizacao}
                   ligarBaixa={ligarBaixaVendas}
                   ponto={{
-                    desde: situacao?.vendas_conferidas_em ?? situacao?.vendas_desde ?? null,
+                    desde,
                     importadaEm: primeiraImportacao?.data?.criado_em ?? null,
+                    jaLigou: Boolean(pontoSalvo),
                   }}
                   temAnuncios={(anunciosImportados ?? 0) > 0}
                   testes={modoSimulado() ? { sincronizarAgora, simularVenda, simularVendaAnterior } : undefined}
