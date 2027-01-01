@@ -45,14 +45,16 @@ function lerItens(linhas: unknown): ItemVendido[] | null {
 
 /** Null quer dizer que falta algo de que a baixa precisa. */
 function lerPedido(corpo: unknown): PedidoMl | null {
-  const { id: numeroDoPedido, seller, status, date_closed, order_items } = objeto(corpo);
+  const { id: numeroDoPedido, seller, status, date_closed, date_created, order_items } = objeto(corpo);
   const id = numero(numeroDoPedido);
   const vendedorId = numero(objeto(seller).id);
   if (!id || !vendedorId || typeof status !== "string") return null;
   if (!PAGOS.includes(status)) return { id, vendedorId, situacao: status === "cancelled" ? "cancelado" : "outra" };
 
-  // date_closed é quando o Mercado Livre tira o item do estoque dele, e não quando o pedido foi criado.
-  const fechadoEm = typeof date_closed === "string" ? new Date(date_closed) : null;
+  // date_closed é quando o Mercado Livre tira o item do estoque dele. Sem ela, vale a criação:
+  // um pedido pago sem data travaria a conferência da conta.
+  const quando = typeof date_closed === "string" ? date_closed : typeof date_created === "string" ? date_created : null;
+  const fechadoEm = quando ? new Date(quando) : null;
   const itens = lerItens(order_items);
   if (!fechadoEm || Number.isNaN(fechadoEm.getTime()) || !itens) return null;
   return { id, vendedorId, situacao: "pago", fechadoEm: fechadoEm.toISOString(), itens };

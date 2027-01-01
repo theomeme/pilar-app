@@ -7,6 +7,8 @@
 -- 4. configurar_sincronizacao deixa de ligar a baixa, para não haver outro caminho.
 -- 5. registrar_venda_mercado_livre respeita o corte, sem a folga da importação.
 -- 6. Trocar de loja também zera o corte da conta atual. O ponto da loja anterior continua guardado.
+-- 7. controle_aviso_ml limita aviso repetido do mesmo pedido e avisos demais da mesma loja.
+--    Só a rotina do servidor lê e grava. Linhas com mais de 2 horas saem na própria reserva.
 --
 -- Pode rodar de novo num banco que já tem a versão anterior desta migration.
 
@@ -345,3 +347,71 @@ end;
 $$;
 
 revoke execute on function desligar_sincronizacao_ao_trocar_loja() from public, anon, authenticated;
+
+
+-- 7. Limite dos avisos de pedido -----------------------------------------------------------------
+
+create table if not exists controle_aviso_ml (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  loja_id text not null,
+  chave text not null, -- pedido:<id> ou minuto:<início da janela>
+  visto_em timestamptz not null,
+  quantidade integer not null default 1,
+  primary key (user_id, loja_id, chave)
+);
+
+alter table controle_aviso_ml enable row level security;
+revoke all on controle_aviso_ml from anon, authenticated, service_role;
+grant select, insert, update, delete on controle_aviso_ml to service_role;
+
+-- Uma chamada reserva o aviso. O mesmo pedido só passa de novo depois de 15 segundos.
+-- A loja passa no máximo 30 avisos por minuto. As duas checagens são o próprio insert.
+create or replace function reservar_aviso_pedido(p_user_id uuid, p_loja_id text, p_pedido_id text)
+returns boolean
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_chave text;
+begin
+  if p_user_id is null or p_loja_id is null or length(p_loja_id) = 0
+     or p_pedido_id is null or length(p_pedido_id) = 0 then
+    return false;
+  end if;
+
+  delete from controle_aviso_ml
+   where visto_em < now() - interval '2 hours';
+
+  insert into controle_aviso_ml as c (user_id, loja_id, chave, visto_em, quantidade)
+  values (p_user_id, p_loja_id, 'pedido:' || p_pedido_id, now(), 1)
+  on conflict (user_id, loja_id, chave) do update
+     set visto_em = now(),
+         quantidade = 1
+   where c.visto_em < now() - interval '15 seconds'
+  returning chave into v_chave;
+
+  if v_chave is null then
+    return false;
+  end if;
+
+  insert into controle_aviso_ml as c (user_id, loja_id, chave, visto_em, quantidade)
+  values (
+    p_user_id,
+    p_loja_id,
+    'minuto:' || to_char(date_trunc('minute', now()), 'YYYY-MM-DD"T"HH24:MI:SS'),
+    now(),
+    1
+  )
+  on conflict (user_id, loja_id, chave) do update
+     set quantidade = c.quantidade + 1,
+         visto_em = now()
+   where c.quantidade < 30
+  returning chave into v_chave;
+
+  return v_chave is not null;
+end;
+$$;
+
+revoke execute on function reservar_aviso_pedido(uuid, text, text) from public, anon, authenticated;
+grant execute on function reservar_aviso_pedido(uuid, text, text) to service_role;

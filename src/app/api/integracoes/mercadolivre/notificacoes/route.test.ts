@@ -97,7 +97,7 @@ describe("avisos do Mercado Livre", () => {
 
     await expect(depois[0]()).resolves.toBeUndefined();
     expect(log).toHaveBeenCalledExactlyOnceWith(
-      "Sincronização: aviso de pedido não processado (SUPABASE_SYNC_KEY não é uma chave secreta).",
+      "Sincronização: aviso de pedido não processado (Error).",
     );
   });
 });

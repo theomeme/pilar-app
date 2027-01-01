@@ -53,7 +53,7 @@ function servidores({ pedidos = [], semEstoque = [], itens = [], rpc, ml, contas
     if (tabela.startsWith("rpc/")) {
       const parametros = JSON.parse(String(opcoes.body));
       rpcs.push([tabela.slice(4), parametros]);
-      const resposta = rpc?.(tabela.slice(4), parametros) ?? "baixada";
+      const resposta = rpc?.(tabela.slice(4), parametros) ?? (tabela === "rpc/reservar_aviso_pedido" ? true : "baixada");
       const falhou = typeof resposta === "object" && "code" in resposta;
       return Response.json(resposta, { status: falhou ? 500 : 200 });
     }
@@ -351,8 +351,37 @@ describe("um pedido só", () => {
       "contas_canal.canal": "eq.mercado_livre",
       "contas_canal.id_externo": "eq.1001",
     });
-    expect(rpcs.map(([, parametros]) => [parametros.p_user_id, parametros.p_conta_id])).toEqual([["user-2", "conta-2"]]);
+    expect(rpcs.filter(([nome]) => nome === "registrar_venda_mercado_livre").map(([, parametros]) => [parametros.p_user_id, parametros.p_conta_id]))
+      .toEqual([["user-2", "conta-2"]]);
     expect(log.mock.calls.flat()).toEqual(["Sincronização: pedido 200 da conta conta-1 falhou (temporario)."]);
+  });
+
+  it("aviso repetido ou loja acima do limite não busca o pedido nem o token", async () => {
+    servidores({
+      contas: contas.slice(0, 1),
+      pedidos: [pedidoFalso(200)],
+      rpc: (nome) => (nome === "reservar_aviso_pedido" ? false : "baixada"),
+    });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 0 });
+
+    expect(pedidosAoMl).toEqual([]);
+    expect(rpcs).toEqual([["reservar_aviso_pedido", { p_user_id: "user-1", p_loja_id: "1001", p_pedido_id: "200" }]]);
+  });
+
+  it.each(["reconectar", "sem_permissao"] as const)("se o aviso falha por %s, grava o erro na conta", async (codigo) => {
+    servidores({
+      contas: contas.slice(0, 1),
+      ml: () => new Response(null, { status: codigo === "reconectar" ? 401 : 403 }),
+    });
+
+    await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 1 });
+
+    expect(gravacoes).toEqual([expect.objectContaining({
+      tabela: "sincronizacao_conta",
+      filtros: expect.objectContaining({ conta_id: "eq.conta-1", user_id: "eq.user-1" }),
+      campos: expect.objectContaining({ ultimo_erro: codigo }),
+    })]);
   });
 
   it("não guarda erro nem avança a conferência: um aviso falso não pode mexer na tela", async () => {
@@ -368,7 +397,7 @@ describe("um pedido só", () => {
 
     await expect(processarPedido("200", { lojaId: "1001" })).resolves.toEqual({ vendas: 0, falhas: 1 });
 
-    expect(rpcs).toEqual([]);
+    expect(rpcs.map(([nome]) => nome)).toEqual(["reservar_aviso_pedido"]);
   });
 
   it("depois da venda, tira do sino o anúncio que o Mercado Livre já pausou", async () => {

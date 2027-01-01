@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { codigoDoErro } from "@/lib/sincronizacao/erros";
 import { processarPedido } from "@/lib/sincronizacao/vendas";
 
 export const maxDuration = 60;
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
       try {
         await processarPedido(aviso.pedidoId, { lojaId: aviso.lojaId });
       } catch (erro) {
-        console.error(`Sincronização: aviso de pedido não processado (${erro instanceof Error ? erro.message : "desconhecido"}).`);
+        console.error(`Sincronização: aviso de pedido não processado (${codigoDoErro(erro)}).`);
       }
     });
   }

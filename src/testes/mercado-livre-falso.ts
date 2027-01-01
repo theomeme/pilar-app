@@ -34,6 +34,7 @@ export type PedidoFalso = {
   id: number;
   status: string;
   date_closed: string | null;
+  date_created: string;
   date_last_updated: string;
   seller: { id: number };
   buyer: { id: number; nickname: string };
@@ -47,6 +48,7 @@ export function pedidoFalso(numero: number, mudancas: Partial<PedidoFalso> = {})
     id: numero,
     status: "paid",
     date_closed: fechado,
+    date_created: fechado,
     date_last_updated: fechado,
     seller: { id: 1001 },
     buyer: { id: 555, nickname: "COMPRADOR_SECRETO" },

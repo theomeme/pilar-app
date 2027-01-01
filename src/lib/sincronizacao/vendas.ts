@@ -255,6 +255,17 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
 
   for (const conta of contas) {
     try {
+      // O aviso não é assinado. O limite fica no banco, porque cada instância tem a própria memória.
+      if ("lojaId" in de) {
+        const { data: reservou, error: erroReserva } = await supabase.rpc("reservar_aviso_pedido", {
+          p_user_id: conta.user_id,
+          p_loja_id: de.lojaId,
+          p_pedido_id: pedidoId,
+        });
+        if (erroReserva) throw erroDoBanco(erroReserva);
+        if (!reservou) continue;
+      }
+
       const acesso = await obterTokenValido(supabase, conta.user_id);
       if (!acesso.ok) throw new ErroMercadoLivre("reconectar");
 
@@ -265,7 +276,15 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
       if (vendas > 0) await atualizarAnunciosSemEstoque(supabase, conta.user_id, acesso.accessToken);
     } catch (erro) {
       resultado.falhas += 1;
-      console.error(`Sincronização: pedido ${pedidoId} da conta ${conta.conta_id} falhou (${codigoDoErro(erro)}).`);
+      const codigo = codigoDoErro(erro);
+      if (codigo === "reconectar" || codigo === "sem_permissao") {
+        await supabase
+          .from("sincronizacao_conta")
+          .update({ ultimo_erro: codigo, atualizada_em: new Date().toISOString() })
+          .eq("conta_id", conta.conta_id)
+          .eq("user_id", conta.user_id);
+      }
+      console.error(`Sincronização: pedido ${pedidoId} da conta ${conta.conta_id} falhou (${codigo}).`);
     }
   }
   return resultado;

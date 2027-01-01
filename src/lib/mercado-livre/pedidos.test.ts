@@ -105,8 +105,21 @@ describe("buscarPedido", () => {
     await expect(buscarPedido("200", "token")).rejects.toMatchObject({ codigo: "temporario" });
   });
 
+  it("pedido pago sem date_closed usa a data de criação", async () => {
+    respondendo(JSON.stringify({
+      ...pedidoFalso(200),
+      date_closed: null,
+      date_created: "2026-12-26T11:00:00.000Z",
+    }), 200);
+
+    await expect(buscarPedido("200", "token")).resolves.toMatchObject({
+      situacao: "pago",
+      fechadoEm: "2026-12-26T11:00:00.000Z",
+    });
+  });
+
   it.each([
-    ["sem a data em que fechou", { date_closed: null }],
+    ["sem a data em que fechou nem a de criação", { date_closed: null, date_created: null }],
     ["sem itens", { order_items: [] }],
     ["sem quantidade", { order_items: [{ item: { id: "MLB1" }, quantity: 0, unit_price: 100 }] }],
     ["sem o vendedor", { seller: undefined }],
