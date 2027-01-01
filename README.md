@@ -246,7 +246,7 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 
 ### Sincronização automática
 
-O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. A pausa automática dos anúncios chega com a migration `0018`: até lá, deixe `SYNC_PAUSA` vazia.
+O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. A pausa automática dos anúncios ainda não existe: até ela chegar, deixe `SYNC_PAUSA` vazia.
 
 Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em produção, nesta ordem:
 
