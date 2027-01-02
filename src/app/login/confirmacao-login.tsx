@@ -11,6 +11,7 @@ import { FormCodigo } from "./form-codigo";
 
 export function ConfirmacaoLogin({
   email,
+  destino,
   enviadoEm,
   segundosIniciais,
   comCodigo = false,
@@ -19,17 +20,18 @@ export function ConfirmacaoLogin({
   usarOutroEmail,
 }: {
   email: string;
+  destino?: string;
   enviadoEm: number;
   segundosIniciais: number;
   comCodigo?: boolean;
   entrar: (estado: EstadoCodigo, formData: FormData) => Promise<EstadoCodigo>;
   reenviar: (formData: FormData) => Promise<void>;
-  usarOutroEmail: () => Promise<void>;
+  usarOutroEmail: (dados: FormData) => Promise<void>;
 }) {
   const router = useRouter();
   const [restante, setRestante] = useState(segundosIniciais);
 
-  useEffect(() => aguardarConfirmacao(() => router.replace("/painel")), [router]);
+  useEffect(() => aguardarConfirmacao(() => router.replace(destino ?? "/painel")), [router, destino]);
 
   useEffect(() => {
     setRestante(segundosIniciais);
@@ -52,9 +54,10 @@ export function ConfirmacaoLogin({
       </p>
       {comCodigo ? (
         // A chave descarta o código e o erro antigos quando sai um e-mail novo.
-        <FormCodigo key={enviadoEm} entrar={entrar} email={email} enviadoEm={enviadoEm} />
+        <FormCodigo key={enviadoEm} entrar={entrar} email={email} enviadoEm={enviadoEm} destino={destino} />
       ) : null}
       <form action={reenviar} className="flex flex-col gap-3">
+        {destino && <input type="hidden" name="voltar" value={destino} />}
         <input type="hidden" name="email" value={email} />
         {podeReenviar ? (
           <BotaoEnviarLink rotulo="Reenviar link" estilo={botaoSecundario} />
@@ -65,6 +68,7 @@ export function ConfirmacaoLogin({
         )}
       </form>
       <form action={usarOutroEmail}>
+        {destino && <input type="hidden" name="voltar" value={destino} />}
         <button type="submit" className={`${botaoSecundario} w-full`}>
           Usar outro e-mail
         </button>

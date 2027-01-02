@@ -90,6 +90,12 @@ describe("quem entra sem sessão", () => {
     expect(rede).not.toHaveBeenCalled();
   });
 
+  it("leva uma pendência interna ao login quando a sessão expirou", async () => {
+    const caminho = "/pecas/11111111-1111-1111-1111-111111111111?pausa=22222222-2222-2222-2222-222222222222";
+    const local = await semSessao(`${caminho}&next=https://outro.test`);
+    expect(local).toBe(`https://pilar.test/login?voltar=${encodeURIComponent(caminho)}`);
+  });
+
   it.each([
     "/api/sincronizacao/processar/outra",
     "/api/sincronizacao/processar2",

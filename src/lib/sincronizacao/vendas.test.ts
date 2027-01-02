@@ -334,17 +334,15 @@ describe("conferência das vendas", () => {
 
     await conferir();
 
-    expect(gravacoes.filter(({ tabela }) => tabela === "anuncios")).toEqual([
-      ["pausado", "in.(anuncio-MLB1)"],
-      ["encerrado", "in.(anuncio-MLB2)"],
-    ].map(([status, id]) => ({
-      tabela: "anuncios",
-      filtros: { user_id: "eq.user-1", status: "eq.ativo", id },
-      campos: { status, atualizado_em: AGORA },
-    })));
-    expect(rpcs).toEqual([["agendar_pausas", { p_user_id: "user-1", p_produto_id: "peca-MLB3" }]]);
+    expect(rpcs).toEqual([
+      ...[["ativo", "anuncio-MLB3"], ["pausado", "anuncio-MLB1"], ["encerrado", "anuncio-MLB2"]]
+        .map(([status, id]) => ["registrar_leituras_de_pausa", {
+          p_user_id: "user-1", p_conta_id: "conta-1", p_anuncios: [id], p_status: status, p_observado_em: AGORA,
+        }]),
+      ["agendar_pausas", { p_user_id: "user-1", p_produto_id: "peca-MLB3" }],
+    ]);
     const filtros = Object.fromEntries(consultas.at(-1)!.searchParams);
-    expect(filtros).toMatchObject({ user_id: "eq.user-1", status: "eq.ativo", "produtos.quantidade": "eq.0" });
+    expect(filtros).toMatchObject({ user_id: "eq.user-1", conta_id: "eq.conta-1", "produtos.quantidade": "eq.0" });
   });
 });
 
@@ -478,7 +476,9 @@ describe("um pedido só", () => {
 
     await processarPedido("200", { lojaId: "1001" });
 
-    expect(gravacoes.map(({ tabela, campos }) => [tabela, campos.status])).toEqual([["anuncios", "pausado"]]);
+    expect(rpcs).toContainEqual(["registrar_leituras_de_pausa", {
+      p_user_id: "user-1", p_conta_id: "conta-1", p_anuncios: ["anuncio-MLB1"], p_status: "pausado", p_observado_em: AGORA,
+    }]);
   });
 
   it("a venda repetida, ou de um anúncio que não está no Pilar, não conta como venda nova", async () => {

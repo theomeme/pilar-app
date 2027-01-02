@@ -8,10 +8,12 @@ import type { EstadoCodigo } from "./actions";
 export function FormCodigo({
   entrar,
   email,
+  destino,
   enviadoEm = 0,
 }: {
   entrar: (estado: EstadoCodigo, formData: FormData) => Promise<EstadoCodigo>;
   email?: string;
+  destino?: string;
   enviadoEm?: number;
 }) {
   const [estado, enviar, enviando] = useActionState(entrar, undefined);
@@ -22,6 +24,7 @@ export function FormCodigo({
 
   return (
     <form action={enviar} className="flex flex-col gap-5">
+      {destino && <input type="hidden" name="voltar" value={destino} />}
       {email ? (
         <input type="hidden" name="email" value={email} />
       ) : (

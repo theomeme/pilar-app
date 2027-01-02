@@ -95,7 +95,7 @@ No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada a
 | Peças repetidas | Junta a peça importada com a que já tinha cadastrado, para ficar um estoque só |
 | Conta | Dá o nome da loja e escolhe o tema claro, escuro ou o do sistema |
 
-**A pausa nos canais ainda é manual.** O Pilar avisa, e o vendedor pausa o anúncio. A pausa automática está nos [próximos passos](#próximos-passos).
+Com a pausa automática ligada, o Pilar tenta pausar anúncios do Mercado Livre quando a peça fica sem estoque. O sino mostra o resultado da tentativa ou indica o que fazer no canal. No Enjoei, a pausa é manual.
 
 ### Feito com
 
@@ -153,7 +153,7 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    npm ci
    ```
 
-2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0018`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
+2. No **SQL Editor** do Supabase, execute os arquivos de [`supabase/migrations/`](supabase/migrations/) em ordem numérica, da `0001` à `0021`. Depois execute [`conferir.sql`](supabase/conferir.sql): todas as linhas precisam dizer `sim`.
 
    <details>
    <summary>O que cada migration faz</summary>
@@ -178,6 +178,9 @@ O código é proprietário. Este passo a passo é para quem tem autorização pa
    | [`0016`](supabase/migrations/0016_base_sincronizacao.sql) | Prepara a sincronização com o Mercado Livre e pede a pausa sempre que o estoque de uma peça zera |
    | [`0017`](supabase/migrations/0017_baixa_vendas_mercado_livre.sql) | Desconta do estoque cada venda paga no Mercado Livre e avisa quando ela é cancelada ou falta estoque |
    | [`0018`](supabase/migrations/0018_escolha_vendas_baixa.sql) | Guarda o corte da baixa, inclusive depois de desconectar, e impede ligá-la sem escolher quais vendas descontar |
+   | [`0019`](supabase/migrations/0019_religar_anuncios_reconectar.sql) | Religa anúncios ao reconectar a loja de origem |
+   | [`0020`](supabase/migrations/0020_ocorrencias_pausa.sql) | Registra o ciclo do estoque, as ocorrências e a evidência da pausa |
+   | [`0021`](supabase/migrations/0021_alertas_pausa_email.sql) | Guarda a preferência e processa os alertas de pausa por e-mail |
 
    Não repita a `0005` em um banco que já tem todas: ela recria `valor_estoque` com a conta antiga e sem permissão de leitura, e o painel deixa de mostrar o valor. Se isso acontecer, execute a `0014` em seguida.
 
@@ -246,7 +249,7 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 
 ### Sincronização automática
 
-O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. A pausa automática dos anúncios ainda não existe: até ela chegar, deixe `SYNC_PAUSA` vazia.
+O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu.
 
 Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em produção, nesta ordem:
 
@@ -290,6 +293,14 @@ Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em pr
 Ao ligar, o vendedor escolhe se desconta desde a importação, desde o ponto em que a baixa já tinha parado, ou só a partir de agora. Se escolher o passado e já tiver dado baixa à mão, a venda é descontada de novo: confira o estoque dessas peças depois.
 
 Para parar, desligue a opção em **Canais** ou execute `select cron.unschedule('sincronizar');`, que para só a conferência. O Preview não tem agendamento nem vendas de verdade: com `ML_MOCK=1` e uma opção liberada, **Canais** mostra os botões **Sincronizar agora** e **Simular venda no Mercado Livre**.
+
+#### Piloto de pausa e e-mail
+
+1. Aplique as migrations `0020` e `0021` em staging. Libere `SYNC_PAUSA=1` quando a integração tiver permissão para alterar anúncios. Em **Canais**, reconecte a loja e ligue a **Pausa automática**.
+2. Prepare um remetente de domínio verificado no Resend e defina `RESEND_API_KEY`, `ALERTAS_PAUSA_REMETENTE` e `ALERTAS_PAUSA_EMAIL=1` em staging. Use um vendedor de teste com e-mail confirmado e marque **Receber alertas de pausa por e-mail**. A preferência começa desligada e vale para ocorrências a partir da ativação.
+3. Registre no Enjoei a venda da última unidade de uma peça vinculada ao Mercado Livre. Confira uma pausa bem-sucedida nas resoluções do sino e repita com uma falha de permissão em uma conta de teste. Confira **Reconectar conta** no sino e o link **Ver pendência no Pilar** no e-mail. Abra o link depois de sair, entre por link ou código e confira a ficha. Repita com outro vendedor para confirmar o isolamento.
+
+O cron informa `alertasPausa` com idade da entrega pendente mais antiga, aceites, cancelamentos e falhas por código. **Aceito** indica que o Resend aceitou a solicitação. O painel do Resend mostra o que ocorreu depois. Para pausar os envios, desligue `ALERTAS_PAUSA_EMAIL`. A preferência, o sino e as ações continuam disponíveis.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
 
@@ -347,7 +358,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 
 ## Próximos passos
 
-- [ ] Pausar automaticamente os anúncios nos outros canais
+- [ ] Pausar automaticamente as ofertas da Amazon
 - [ ] Conectar a Amazon
 - [ ] Enviar alertas por e-mail
 

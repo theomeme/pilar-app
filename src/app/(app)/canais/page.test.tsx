@@ -17,6 +17,7 @@ vi.mock("../painel/actions", () => ({
   importarAnuncios: vi.fn(async () => undefined),
 }));
 vi.mock("./actions", () => ({
+  configurarAlertasPausa: vi.fn(async () => undefined),
   configurarSincronizacao: vi.fn(async () => undefined),
   ligarBaixaVendas: vi.fn(async () => undefined),
   simularVenda: vi.fn(async () => undefined),
@@ -45,6 +46,7 @@ function clienteCanais(respostas: Partial<Record<"conta" | "enjoei" | "sincroniz
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
     from: vi.fn((tabela: string) => ({
       select: vi.fn((campos: string, opcoes?: { head: boolean }) => ({
+        maybeSingle: vi.fn(async () => ({ data: null, error: null })),
         eq: vi.fn((coluna: string) => {
           if (tabela === "contas_canal") return { maybeSingle: vi.fn(async () => conta) };
           if (tabela === "sincronizacao_conta") {

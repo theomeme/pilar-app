@@ -26,6 +26,7 @@ async function gravarAnuncio(
   contaId: string,
   anuncio: AnuncioMl,
   codigosDeErro: Set<string>,
+  observadoEm: string,
 ): Promise<Gravacao> {
   const { data, error } = await supabase.rpc("importar_anuncio_mercado_livre", {
     p_conta_id: contaId,
@@ -36,6 +37,8 @@ async function gravarAnuncio(
     p_quantidade: anuncio.quantidade,
     p_status: anuncio.status,
     p_foto_url: anuncio.fotoUrl,
+    p_observado_em: observadoEm,
+    p_status_confirmado: anuncio.statusConfirmado,
   });
   if (error) {
     codigosDeErro.add(error.code || "sem código");
@@ -76,7 +79,7 @@ export async function importarAnunciosMercadoLivre(
     const gravacoes = await Promise.all(
       anuncios
         .slice(i, i + GRAVACOES_POR_VEZ)
-        .map((anuncio) => gravarAnuncio(supabase, token.contaId, anuncio, codigosDeErro)),
+        .map((anuncio) => gravarAnuncio(supabase, token.contaId, anuncio, codigosDeErro, new Date(inicioBusca).toISOString())),
     );
     for (const gravacao of gravacoes) total[gravacao] += 1;
   }

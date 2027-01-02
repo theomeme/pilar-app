@@ -34,6 +34,7 @@ function clienteComPeca(
   const vendasMercadoLivre = vi.fn<(coluna: string, anuncios: string[]) => object>(() => pedidos(respostas.vendaMercadoLivre));
   return {
     vendasMercadoLivre,
+    rpc: vi.fn(async () => ({ data: [], error: null })),
     from: vi.fn((tabela) => {
       if (tabela === "pedidos") {
         return { select: vi.fn(() => ({ eq: vi.fn(() => pedidos(respostas.pedidos)), in: vendasMercadoLivre })) };

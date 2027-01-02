@@ -98,3 +98,12 @@ export async function simularVendaAnterior(): Promise<EstadoCanal> {
   revalidatePath("/canais");
   return { ok: "Venda anterior simulada. Ligue a baixa e toque em Sincronizar agora." };
 }
+
+export async function configurarAlertasPausa(_: EstadoCanal, dados: FormData): Promise<EstadoCanal> {
+  const { supabase } = await vendedorLogado();
+  const ligar = dados.has("alertas_pausa_email");
+  const { error } = await supabase.rpc("configurar_alertas_pausa", { p_ligar: ligar });
+  if (error) return { erro: "Não foi possível salvar a preferência. Tente de novo." };
+  revalidatePath("/canais");
+  return { ok: "Preferência salva." };
+}

@@ -5,6 +5,7 @@ import { DesconectarMercadoLivre } from "@/components/desconectar-mercado-livre"
 import { botao, botaoSecundario, cartao, linkAcao, selo, subtitulo, textoSuave, titulo } from "@/components/estilos";
 import { IdentidadeCanal } from "@/components/identidade-canal";
 import { ImportarAnuncios } from "@/components/importar-anuncios";
+import { PreferenciaAlertasPausa } from "@/components/preferencia-alertas-pausa";
 import { SincronizacaoMercadoLivre } from "@/components/sincronizacao-mercado-livre";
 import { urlPecas } from "@/lib/filtros-pecas";
 import { contaPrecisaReconectar } from "@/lib/mercado-livre/conta";
@@ -12,7 +13,7 @@ import { modoSimulado } from "@/lib/mercado-livre/oauth";
 import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { createClient } from "@/lib/supabase/server";
 import { desconectarMercadoLivre, importarAnuncios } from "../painel/actions";
-import { configurarSincronizacao, ligarBaixaVendas, simularVenda, simularVendaAnterior, sincronizarAgora } from "./actions";
+import { configurarAlertasPausa, configurarSincronizacao, ligarBaixaVendas, simularVenda, simularVendaAnterior, sincronizarAgora } from "./actions";
 
 export const metadata = { title: "Canais de venda · Pilar" };
 
@@ -32,11 +33,13 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
     // A contagem é um HEAD: num 404 o cliente do Supabase devolve `error` null.
     // Já `count` vem null em qualquer falha.
     { count: enjoei },
+    preferencia,
   ] = await Promise.all([
     supabase.from("contas_canal").select("id, apelido, id_externo, access_token_cifrado, refresh_token_cifrado")
       .eq("canal", "mercado_livre").maybeSingle(),
     supabase.from("anuncios").select("id", { count: "exact", head: true })
       .eq("canal", "enjoei").not("produto_id", "is", null),
+    supabase.from("preferencias_notificacao").select("alertas_pausa_email").maybeSingle(),
   ]);
 
   const reconectar = Boolean(conta && contaPrecisaReconectar(conta));
@@ -200,6 +203,9 @@ export default async function CanaisPage({ searchParams }: { searchParams: Promi
             Ver peças
           </Link>
         </section>
+
+        <PreferenciaAlertasPausa recebe={preferencia.data?.alertas_pausa_email === true}
+          erro={Boolean(preferencia.error)} salvar={configurarAlertasPausa} />
 
         <section className={`flex min-h-32 items-center gap-4 ${cartao} md:gap-5`} aria-labelledby="amazon-titulo">
           <IdentidadeCanal canal="amazon" tamanho={56} />

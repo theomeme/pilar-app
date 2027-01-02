@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
 const signOut = vi.fn(async () => ({ error: null }));
-const cookieStore = { set: vi.fn() };
+const cookieStore = { set: vi.fn(), get: vi.fn() };
 
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { signOut } }) }));
