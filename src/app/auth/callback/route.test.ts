@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const createClienteLogin = vi.fn();
 const exchangeCodeForSession = vi.fn();
-const cookieStore = { set: vi.fn() };
+const cookieStore = { set: vi.fn(), get: vi.fn() };
 
 vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
 vi.mock("@/lib/supabase/server", () => ({ createClienteLogin: () => createClienteLogin() }));
@@ -41,6 +41,16 @@ describe("callback do login", () => {
       "",
       expect.objectContaining({ maxAge: 0 }),
     );
+  });
+
+  it("devolve a aba autenticada à pendência guardada no pedido de link", async () => {
+    const destino = "/pecas/11111111-1111-1111-1111-111111111111?pausa=22222222-2222-2222-2222-222222222222";
+    exchangeCodeForSession.mockResolvedValue({ error: null });
+    const { GET } = await import("./route");
+    const resposta = await GET(pedido("http://localhost:3000/auth/callback?code=abc",
+      `sb-localhost-auth-token-code-verifier=verificador; pilar_destino_pausa=${encodeURIComponent(destino)}`));
+
+    expect(resposta.headers.get("location")).toBe(`http://localhost:3000${destino}`);
   });
 
   it("pede o mesmo navegador quando o callback chega sem verificador PKCE", async () => {

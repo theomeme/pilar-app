@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { destinoPausa } from "@/lib/destino-pausa";
 import { cookieSessao } from "./cookie-sessao";
 
 const ROTAS_PUBLICAS = ["/", "/login", "/auth"];
@@ -41,6 +42,12 @@ export async function updateSession(request: NextRequest) {
   if (!user && !publica) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    const pausa = request.nextUrl.searchParams.get("pausa");
+    if (pausa && path.startsWith("/pecas/")) {
+      const destino = destinoPausa(`${path}?pausa=${pausa}`);
+      url.search = "";
+      if (destino) url.searchParams.set("voltar", destino);
+    }
     return NextResponse.redirect(url);
   }
 

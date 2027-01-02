@@ -64,6 +64,7 @@ describe("anúncios do Mercado Livre", () => {
         precoCentavos: 1000,
         quantidade: 1,
         status: "ativo",
+        statusConfirmado: true,
         url: "https://produto.mercadolivre.com.br/MLB1",
         fotoUrl: "https://http2.mlstatic.com/D_MLB1-I.jpg",
       },

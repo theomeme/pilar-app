@@ -13,7 +13,7 @@ import { buscarAvisosDeVenda } from "@/lib/avisos-venda";
 import { identificacao, nomeDaLoja } from "@/lib/loja";
 import { buscarPausasPendentes } from "@/lib/pausas";
 import { createClient } from "@/lib/supabase/server";
-import { confirmarAvisoDeVenda, confirmarPausa, salvarNomeDaLoja } from "./actions";
+import { confirmarAvisoDeVenda, confirmarPausa, salvarNomeDaLoja, tentarPausa } from "./actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -38,6 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               pausas={pausas}
               confirmarVenda={confirmarAvisoDeVenda}
               confirmarPausa={confirmarPausa}
+              tentarPausa={tentarPausa}
             />
             <span aria-hidden="true" className="hidden h-8 border-l border-borda md:block" />
             <MenuDoTopo className="relative">

@@ -88,7 +88,7 @@ describe("pausa manual depois da venda", () => {
     await vender();
 
     await expect(confirmar(beto)).rejects.toThrow("anuncio_indisponivel");
-    await expect(confirmar(null)).rejects.toThrow("nao_autenticado");
+    await expect(confirmar(null)).rejects.toThrow("permission denied");
     expect(await pendentes(beto)).toEqual([]);
     expect(await statusAnuncio()).toBe("ativo");
     expect(await eventos()).toEqual([{ acao: "pausar", status: "pendente", concluido: false }]);

@@ -1,46 +1,54 @@
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import type { createClient } from "@/lib/supabase/server";
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
+export type EstadoPausa = "manual" | "andamento" | "conferir" | "pausado" | "fora_do_ar" | "informado"
+  | "estoque_reposto" | "pausado_com_estoque";
+
 export type PausaPendente = {
-  anuncioId: string;
+  anuncio_id: string;
+  peca_id: string;
   titulo: string;
   canal: string;
   url: string | null;
+  evento_id: string | null;
+  estado: EstadoPausa;
+  motivo: string;
+  data: string | null;
+  acao: boolean;
+  informar: boolean;
+  tentar: boolean;
+  confirmar_loja: boolean;
+  reconectar: boolean;
+  ainda_ativo: boolean;
 };
 
-export type PausasPendentes = {
-  /** As mais recentes, até o limite do sino. */
-  lista: PausaPendente[];
-  total: number;
-};
+export type PausasPendentes = { lista: PausaPendente[]; total: number; recentes: PausaPendente[] };
 
-type AnuncioAtivo = { id: string; canal: string; url: string | null; produtos: { titulo: string } };
-
-// O sino carrega em toda tela. Conforme o vendedor confirma, os próximos entram na lista.
-const PAUSAS_NO_SINO = 20;
-
-/**
- * Anúncios ativos de peças sem estoque, da venda mais recente para a mais antiga.
- * Vem do estado, e não de eventos_sync: se a reimportação achar o anúncio ainda
- * ativo no canal, o aviso volta sozinho.
- * Devolve null quando a consulta falha, para a tela não dizer que está tudo certo.
- */
 export async function buscarPausasPendentes(supabase: Cliente): Promise<PausasPendentes | null> {
-  const { data, count, error } = await supabase
-    .from("anuncios")
-    // A ordem só enxerga as colunas da peça que vêm no select: sem `atualizado_em`, a API recusa a consulta.
-    .select("id, canal, url, produtos!inner(titulo, atualizado_em)", { count: "exact" })
-    .eq("status", "ativo")
-    .eq("produtos.quantidade", 0)
-    .order("produtos(atualizado_em)", { ascending: false })
-    .order("id")
-    .limit(PAUSAS_NO_SINO)
-    .overrideTypes<AnuncioAtivo[], { merge: false }>();
-  if (error || !data || count === null) return null;
+  const { data, error } = await supabase.rpc("consultar_sino_pausas", {
+    p_automatica: sincronizacaoLiberada("pausa"),
+  });
+  return error ? null : data as PausasPendentes | null;
+}
 
-  return {
-    lista: data.map(({ id, canal, url, produtos }) => ({ anuncioId: id, titulo: produtos.titulo, canal, url })),
-    total: count,
-  };
+export async function buscarPausasDaPeca(supabase: Cliente, pecaId: string, eventoId?: string) {
+  const [situacoes, evento] = await Promise.all([
+    supabase.rpc("situacoes_pausa", { p_automatica: sincronizacaoLiberada("pausa"), p_user_id: null, p_peca_id: pecaId }),
+    eventoId ? supabase.from("eventos_sync").select("anuncio_id")
+      .eq("id", eventoId).eq("pausa_produto_id", pecaId).in("acao", ["pausar", "alertar_enjoei", "zerar_estoque"])
+      .maybeSingle() : null,
+  ]);
+  if (situacoes.error || evento?.error) return null;
+  return { lista: (situacoes.data ?? []) as PausaPendente[], eventoEncontrado: Boolean(evento?.data), anuncioId: evento?.data?.anuncio_id };
+}
+
+export function urlAnuncioSegura(endereco: string | null) {
+  try {
+    const url = endereco ? new URL(endereco) : null;
+    return url && ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
 }

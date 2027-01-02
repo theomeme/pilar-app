@@ -13,6 +13,7 @@ export type AnuncioMl = {
   precoCentavos: number | null;
   quantidade: number;
   status: StatusAnuncio;
+  statusConfirmado: boolean;
   url: string | null;
   fotoUrl: string | null;
 };
@@ -69,6 +70,7 @@ export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
     precoCentavos: precoMlParaCentavos(item.price),
     quantidade: quantidadeMl(item.available_quantity),
     status: statusMl(item.status),
+    statusConfirmado: item.status === "active" || item.status === "paused" || item.status === "closed",
     url: typeof item.permalink === "string" && item.permalink ? item.permalink : null,
     fotoUrl: fotoMl(item),
   };

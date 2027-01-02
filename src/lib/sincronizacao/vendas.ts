@@ -69,38 +69,36 @@ async function registrarPedido(
  */
 async function atualizarAnunciosSemEstoque(
   supabase: ClienteSincronizacao,
-  userId: string,
+  { user_id: userId, conta_id: contaId }: Conta,
   accessToken: string,
 ): Promise<string[]> {
   const { data: anuncios, error } = await supabase
     .from("anuncios")
     .select("id, id_externo, produto_id, produtos!inner(atualizado_em)")
     .eq("user_id", userId)
+    .eq("conta_id", contaId)
     .eq("canal", "mercado_livre")
-    .eq("status", "ativo")
     .eq("produtos.quantidade", 0)
+    .order("status")
     .order("produtos(atualizado_em)", { ascending: false })
     .limit(ANUNCIOS_POR_CONFERENCIA)
     .overrideTypes<{ id: string; id_externo: string; produto_id: string }[], { merge: false }>();
   if (error) throw erroDoBanco(error);
   if (anuncios.length === 0) return [];
 
+  const observadoEm = new Date().toISOString();
   const noCanal = await buscarDetalhesAnuncios(anuncios.map(({ id_externo }) => id_externo), accessToken);
   const comStatus = (status: string) => {
-    const ids = new Set(noCanal.filter((anuncio) => anuncio.status === status).map(({ id }) => id));
+    const ids = new Set(noCanal.filter((anuncio) => anuncio.statusConfirmado && anuncio.status === status).map(({ id }) => id));
     return anuncios.filter(({ id_externo }) => ids.has(id_externo));
   };
 
-  for (const status of ["pausado", "encerrado"]) {
+  for (const status of ["ativo", "pausado", "encerrado"]) {
     const ids = comStatus(status).map(({ id }) => id);
     if (ids.length === 0) continue;
-    const { error: erroAoGravar } = await supabase
-      .from("anuncios")
-      .update({ status, atualizado_em: new Date().toISOString() })
-      .eq("user_id", userId)
-      .eq("status", "ativo")
-      .in("id", ids);
-    if (erroAoGravar) throw erroDoBanco(erroAoGravar);
+    await chamar(supabase, "registrar_leituras_de_pausa", {
+      p_user_id: userId, p_conta_id: contaId, p_anuncios: ids, p_status: status, p_observado_em: observadoEm,
+    });
   }
   return [...new Set(comStatus("ativo").map(({ produto_id }) => produto_id))];
 }
@@ -198,7 +196,7 @@ async function conferirVendas(
     }
 
     if (!ate) {
-      const aVenda = await atualizarAnunciosSemEstoque(supabase, conta.user_id, acesso.accessToken);
+      const aVenda = await atualizarAnunciosSemEstoque(supabase, conta, acesso.accessToken);
       await emLotes(aVenda, (peca) => chamar(supabase, "agendar_pausas", { p_user_id: conta.user_id, p_produto_id: peca }));
       break;
     }
@@ -320,7 +318,7 @@ export async function processarPedido(pedidoId: string, de: { lojaId: string } |
       resolvido = pedido.situacao !== "outra";
       const vendas = itens.filter((item) => item === "baixada" || item === "sem_estoque").length;
       resultado.vendas += vendas;
-      if (vendas > 0) await atualizarAnunciosSemEstoque(supabase, conta.user_id, acesso.accessToken);
+      if (vendas > 0) await atualizarAnunciosSemEstoque(supabase, conta, acesso.accessToken);
     } catch (erro) {
       resultado.falhas += 1;
       const codigo = codigoDoErro(erro);

@@ -5,13 +5,26 @@ import type { AvisoDeVenda } from "@/lib/avisos-venda";
 import type { PausaPendente } from "@/lib/pausas";
 import { Notificacoes } from "./notificacoes";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/" }));
+
 const jaqueta: PausaPendente = {
-  anuncioId: "a1",
+  anuncio_id: "a1",
+  peca_id: "p1",
+  evento_id: null,
+  estado: "manual",
+  motivo: "automatica_desligada",
+  data: null,
+  acao: true,
+  informar: true,
+  tentar: false,
+  confirmar_loja: false,
+  reconectar: false,
+  ainda_ativo: false,
   titulo: "Jaqueta jeans",
   canal: "mercado_livre",
   url: "https://produto.mercadolivre.com.br/MLB1",
 };
-const bolsa: PausaPendente = { anuncioId: "a2", titulo: "Bolsa", canal: "enjoei", url: null };
+const bolsa: PausaPendente = { ...jaqueta, anuncio_id: "a2", titulo: "Bolsa", canal: "enjoei", url: null };
 
 const cancelada: AvisoDeVenda = {
   eventoId: "e1",
@@ -22,10 +35,10 @@ const cancelada: AvisoDeVenda = {
 };
 
 const semAcao = async () => undefined;
-const pendentes = <T,>(...lista: T[]) => ({ lista, total: lista.length });
+const pendentes = <T,>(...lista: T[]) => ({ lista, total: lista.length, recentes: [] });
 
 function Sino(props: Partial<ComponentProps<typeof Notificacoes>>) {
-  return <Notificacoes vendas={pendentes()} pausas={pendentes()} confirmarVenda={semAcao} confirmarPausa={semAcao} {...props} />;
+  return <Notificacoes vendas={pendentes()} pausas={pendentes()} confirmarVenda={semAcao} confirmarPausa={semAcao} tentarPausa={semAcao} {...props} />;
 }
 
 describe("Notificacoes", () => {
@@ -84,13 +97,25 @@ describe("Notificacoes", () => {
   });
 
   it("com mais avisos do que cabem na lista, conta todos e diz quantos estão à mostra", () => {
-    const { rerender } = render(<Sino pausas={{ lista: [jaqueta, bolsa], total: 45 }} />);
+    const { rerender } = render(<Sino pausas={{ lista: [jaqueta, bolsa], total: 45, recentes: [] }} />);
 
     expect(screen.getByLabelText("Notificações: 45 anúncios para pausar")).toHaveTextContent("45");
     expect(screen.getByText(/^Mostrando 2 de 45\./)).toBeInTheDocument();
 
     rerender(<Sino pausas={pendentes(jaqueta, bolsa)} />);
     expect(screen.queryByText(/^Mostrando/)).not.toBeInTheDocument();
+  });
+
+  it("mostra a pausa em andamento e o histórico mesmo sem itens no contador", () => {
+    const andamento: PausaPendente = { ...jaqueta, estado: "andamento", acao: false, informar: false };
+    const resolvida: PausaPendente = { ...bolsa, estado: "pausado", acao: false, informar: false,
+      peca_id: "p2", evento_id: "e2", data: "2027-01-02T10:00:00Z" };
+    render(<Sino pausas={{ lista: [andamento], total: 0, recentes: [resolvida] }} />);
+    expect(screen.getByLabelText("Notificações")).toHaveTextContent("");
+    expect(screen.getByText("Pausa em andamento")).toBeInTheDocument();
+    expect(screen.getByText("Pausado pelo Pilar")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir peça" })).toHaveAttribute("href", "/pecas/p2?pausa=e2");
+    expect(screen.queryByRole("button", { name: "Já pausei" })).not.toBeInTheDocument();
   });
 
   it("a venda para conferir mostra a data, o que houve e o caminho para a peça", () => {

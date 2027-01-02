@@ -1,6 +1,7 @@
 import { ArrowLeft, Combine } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { AvisoDePausa } from "@/components/aviso-de-pausa";
 import { AnunciosVinculados } from "@/components/anuncios-vinculados";
 import { botaoSecundario, cartao, linkAcao, subtitulo, textoSuave, titulo } from "@/components/estilos";
 import { ExcluirPeca } from "@/components/excluir-peca";
@@ -9,8 +10,11 @@ import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
 import { VendaMercadoLivre } from "@/components/venda-mercado-livre";
 import { centavosParaCampo } from "@/lib/dinheiro";
+import { idDePausa } from "@/lib/destino-pausa";
+import { buscarPausasDaPeca } from "@/lib/pausas";
 import { fotoDaPeca } from "@/lib/pecas";
 import { createClient } from "@/lib/supabase/server";
+import { confirmarPausa, tentarPausa } from "../../actions";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
 
 export const metadata = { title: "Peça · Pilar" };
@@ -20,10 +24,13 @@ export default async function PecaPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ juntada?: string }>;
+  searchParams?: Promise<{ juntada?: string; pausa?: string }>;
 }) {
   const { id } = await params;
-  const juntada = (await searchParams)?.juntada === "1";
+  const consulta = await searchParams;
+  const juntada = consulta?.juntada === "1";
+  const eventoId = idDePausa(consulta?.pausa) ? consulta.pausa : undefined;
+  if (consulta?.pausa !== undefined && !eventoId) redirect("/painel");
   const supabase = await createClient();
   const { data: peca, error: erroPeca } = await supabase
     .from("produtos")
@@ -40,11 +47,14 @@ export default async function PecaPage({
       </>
     );
   }
-  if (!peca) notFound();
+  if (!peca) {
+    if (eventoId) redirect("/painel");
+    notFound();
+  }
 
   const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
   const importados = (peca.anuncios ?? []).filter((anuncio) => anuncio.canal === "mercado_livre").map(({ id }) => id);
-  const [ultimaVenda, vendaMercadoLivre] = await Promise.all([
+  const [ultimaVenda, vendaMercadoLivre, pausas] = await Promise.all([
     enjoei && peca.quantidade === 0
       ? supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
         .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
@@ -53,7 +63,13 @@ export default async function PecaPage({
       ? supabase.from("pedidos").select("quantidade, vendido_em, cancelado_em").in("anuncio_id", importados)
         .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
       : null,
+    peca.anuncios?.length || eventoId ? buscarPausasDaPeca(supabase, peca.id, eventoId) : undefined,
   ]);
+  if (eventoId && pausas && !pausas.eventoEncontrado) redirect("/painel");
+  const avisos = pausas?.lista.filter((pausa) =>
+    pausa.estado !== "estoque_reposto" || (eventoId && pausa.anuncio_id === pausas.anuncioId)
+  ) ?? [];
+  if (eventoId) avisos.sort((a, b) => Number(b.anuncio_id === pausas?.anuncioId) - Number(a.anuncio_id === pausas?.anuncioId));
 
   return (
     <>
@@ -87,6 +103,21 @@ export default async function PecaPage({
           }}
         />
         <aside className="grid min-w-0 gap-6">
+          {(pausas === null || avisos.length > 0 || eventoId) && (
+            <section className={cartao} aria-labelledby="pausas-titulo">
+              <h2 id="pausas-titulo" className={subtitulo}>Pausas de anúncios</h2>
+              {pausas === null ? <p role="alert" className="mt-2 text-sm text-erro">Não foi possível carregar as pausas. Tente novamente.</p> :
+                avisos.length > 0 ? (
+                  <ul className="mt-2 divide-y divide-borda">
+                    {avisos.map((pausa) => (
+                      <AvisoDePausa key={pausa.anuncio_id} pausa={pausa} naFicha
+                        selecionar={Boolean(eventoId && pausa.anuncio_id === pausas?.anuncioId)}
+                        confirmar={confirmarPausa} tentar={tentarPausa} />
+                    ))}
+                  </ul>
+                ) : <p className={`mt-2 ${textoSuave}`}>Esta pendência foi encerrada.</p>}
+            </section>
+          )}
           <AnunciosVinculados anuncios={peca.anuncios} />
           {vendaMercadoLivre && (
             <VendaMercadoLivre venda={vendaMercadoLivre.data} erro={Boolean(vendaMercadoLivre.error)} />

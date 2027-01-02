@@ -23,7 +23,10 @@ const tabelasEmQue = (papel: string, pode: boolean, acoes: string) => banco.conf
 
 it("toda tabela e view abre para o vendedor, também nas próximas migrations", async () => {
   // O controle dos avisos do Mercado Livre fica só com a rotina do servidor.
-  expect(await tabelasEmQue("authenticated", false, "select")).toEqual([{ tabela: "controle_aviso_ml" }]);
+  expect(await tabelasEmQue("authenticated", false, "select")).toEqual(
+    expect.arrayContaining([{ tabela: "controle_aviso_ml" }, { tabela: "entregas_alerta_pausa" }]),
+  );
+  expect(await tabelasEmQue("authenticated", false, "select")).toHaveLength(2);
 });
 
 it("o vendedor e o visitante não leem nem gravam o controle dos avisos", async () => {

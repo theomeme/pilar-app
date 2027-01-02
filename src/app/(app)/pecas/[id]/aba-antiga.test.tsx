@@ -19,7 +19,8 @@ function bancoComPeca(peca: Linha) {
   return {
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
     from: () => consulta,
-    rpc: async (_funcao: string, dados: Linha) => {
+    rpc: async (funcao: string, dados: Linha) => {
+      if (funcao === "situacoes_pausa") return { data: [], error: null };
       if (dados.p_versao !== peca.atualizado_em) return { data: null, error: { message: "peca_mudou" } };
       Object.assign(peca, { titulo: dados.p_titulo, quantidade: dados.p_quantidade });
       return { data: peca.id, error: null };

@@ -6,7 +6,7 @@ import { createClient } from "@supabase/supabase-js";
  * outro servidor importam este arquivo.
  */
 export function createClienteSincronizacao() {
-  const chave = process.env.SUPABASE_SYNC_KEY?.trim() ?? "";
+  const chave = chaveSincronizacao();
   // Só a chave secreta nova, que pode ser revogada sozinha. A service_role legada nunca entra aqui.
   if (!chave.startsWith("sb_secret_")) throw new Error("SUPABASE_SYNC_KEY não é uma chave secreta");
 
@@ -16,3 +16,11 @@ export function createClienteSincronizacao() {
 }
 
 export type ClienteSincronizacao = ReturnType<typeof createClienteSincronizacao>;
+
+function chaveSincronizacao(): string {
+  return process.env.SUPABASE_SYNC_KEY?.trim() ?? "";
+}
+
+export function sincronizacaoConfigurada(): boolean {
+  return chaveSincronizacao().startsWith("sb_secret_");
+}

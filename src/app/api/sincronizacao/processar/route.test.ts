@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
 
 const processarSincronizacao = vi.hoisted(() => vi.fn());
+const processarAlertasPausa = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/sincronizacao/alertas-pausa", () => ({ processarAlertasPausa }));
 vi.mock("@/lib/sincronizacao/processar", () => ({ processarSincronizacao }));
 
 const SEGREDO = "segredo-ficticio-do-agendamento";
@@ -19,6 +21,8 @@ describe("rota do agendamento", () => {
   beforeEach(() => {
     processarSincronizacao.mockReset().mockResolvedValue({ contas: 1, adiadas: 0, falhas: 0 });
     vi.stubEnv("SYNC_SECRET", SEGREDO);
+    vi.stubEnv("ALERTAS_PAUSA_EMAIL", "");
+    processarAlertasPausa.mockReset();
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -50,6 +54,15 @@ describe("rota do agendamento", () => {
       expect((await chamar(autorizacao)).status).toBe(404);
     }
     expect(processarSincronizacao).not.toHaveBeenCalled();
+  });
+
+  it("uma falha do e-mail não muda o resultado das pausas", async () => {
+    vi.stubEnv("ALERTAS_PAUSA_EMAIL", "1");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    processarAlertasPausa.mockRejectedValue(new Error("falha de envio"));
+    const resposta = await chamar(`Bearer ${SEGREDO}`);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual({ contas: 1, adiadas: 0, falhas: 0, alertasPausa: { erro: "falha" } });
   });
 
   it("se a sincronização nem começa, responde 500 para o histórico do agendamento mostrar", async () => {

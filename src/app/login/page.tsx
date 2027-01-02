@@ -13,6 +13,7 @@ import {
   mensagemErroLogin,
   segundosParaReenvio,
 } from "@/lib/login";
+import { destinoPausa, urlLoginPausa } from "@/lib/destino-pausa";
 import { createClient } from "@/lib/supabase/server";
 import { entrarComCodigo, enviarLink, usarOutroEmail } from "./actions";
 import { BotaoEnviarLink } from "./botao-enviar";
@@ -24,18 +25,18 @@ export const metadata = { title: "Entrar · Pilar" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ enviado?: string; codigo?: string; erro?: string }>;
+  searchParams: Promise<{ enviado?: string; codigo?: string; erro?: string; voltar?: string }>;
 }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (user) redirect("/painel");
-
-  const { enviado, codigo, erro } = await searchParams;
+  const { enviado, codigo, erro, voltar } = await searchParams;
+  const destino = destinoPausa(voltar);
+  if (user) redirect(destino ?? "/painel");
   const cookieStore = await cookies();
   const email = emailDoCookie(cookieStore.get(COOKIE_EMAIL_LOGIN)?.value);
   const enviadoEm = Number(cookieStore.get(COOKIE_REENVIO_LOGIN)?.value ?? 0);
   const comCodigo = loginComCodigo();
-  if (codigo === "1" && !comCodigo) redirect("/login");
+  if (codigo === "1" && !comCodigo) redirect(urlLoginPausa(destino));
 
   const mostrarConfirmacao = enviado === "1" && Boolean(email);
   const mensagemErro = mostrarConfirmacao ? null : mensagemErroLogin(erro);
@@ -72,6 +73,7 @@ export default async function LoginPage({
               <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Confira seu e-mail</h1>
               <ConfirmacaoLogin
                 email={email}
+                destino={destino}
                 enviadoEm={enviadoEm}
                 segundosIniciais={segundosParaReenvio(enviadoEm)}
                 comCodigo={comCodigo}
@@ -86,14 +88,15 @@ export default async function LoginPage({
               <p className="mt-3 mb-10 text-sm leading-relaxed text-suave md:text-base">
                 Informe o e-mail em que você recebeu o código.
               </p>
-              <FormCodigo entrar={entrarComCodigo} />
-              <Link href="/login" className={`${botaoSecundario} mt-3 w-full`}>Pedir outro e-mail</Link>
+              <FormCodigo entrar={entrarComCodigo} destino={destino} />
+              <Link href={urlLoginPausa(destino)} className={`${botaoSecundario} mt-3 w-full`}>Pedir outro e-mail</Link>
             </>
           ) : (
             <>
               <h1 className="text-3xl leading-tight font-bold md:text-[42px]">Entrar no Pilar</h1>
               <p className="mt-3 text-sm leading-relaxed text-suave md:text-base">O Pilar vai enviar um link para o seu e-mail.</p>
               <form action={enviarLink} className="mt-10 flex flex-col gap-5">
+                {destino && <input type="hidden" name="voltar" value={destino} />}
                 <label className="campo-contornado">
                   <span>E-mail</span>
                   <input
@@ -115,7 +118,7 @@ export default async function LoginPage({
                 </p>
               </form>
               {comCodigo ? (
-                <Link href="/login?codigo=1" className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
+                <Link href={urlLoginPausa(destino, { codigo: "1" })} className={`${botaoTexto} mt-3 w-full`}>Já tenho um código</Link>
               ) : null}
             </>
           )}

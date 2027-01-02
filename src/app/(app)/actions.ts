@@ -3,25 +3,40 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ACOES_DE_AVISO } from "@/lib/avisos-venda";
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { TAMANHO_NOME_LOJA } from "@/lib/loja";
 import { createClient } from "@/lib/supabase/server";
 
 export type EstadoAviso = { erro?: string; ok?: string } | undefined;
 export type EstadoNome = { erro?: string; ok?: string } | undefined;
 
-export async function confirmarPausa(anuncioId: string): Promise<EstadoAviso> {
+export async function confirmarPausa(anuncioId: string, eventoId?: string): Promise<EstadoAviso> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { error } = await supabase.rpc("confirmar_pausa_manual", { p_anuncio_id: anuncioId });
+  const { error } = await supabase.rpc("confirmar_pausa_manual", { p_anuncio_id: anuncioId, ...(eventoId && { p_evento_id: eventoId }) });
   if (error) return { erro: "Não foi possível confirmar a pausa. Tente de novo." };
 
   // O sino fica no layout, então aparece em todas as telas.
   revalidatePath("/", "layout");
   return { ok: "Anúncio marcado como pausado." };
+}
+
+export async function tentarPausa(eventoId: string, confirmarLoja: boolean): Promise<EstadoAviso> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  if (!sincronizacaoLiberada("pausa")) return { erro: "A pausa automática está desligada." };
+
+  const { error } = await supabase.rpc("tentar_pausa_novamente", {
+    p_evento_id: eventoId, p_confirmar_loja: confirmarLoja === true,
+  });
+  if (error) return { erro: "Não foi possível reagendar. Confira se a peça continua sem estoque e se a loja está vinculada." };
+  revalidatePath("/", "layout");
+  return { ok: "Pausa reagendada." };
 }
 
 /** Tira do sino um aviso de venda. O evento continua no histórico. */

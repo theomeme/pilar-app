@@ -1,7 +1,8 @@
 "use client";
 
-import { Bell, ExternalLink } from "lucide-react";
+import { Bell } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useId, type ReactNode } from "react";
 import type { EstadoAviso } from "@/app/(app)/actions";
 import { nomeCanal } from "@/lib/anuncio";
@@ -9,6 +10,7 @@ import type { AvisosDeVenda } from "@/lib/avisos-venda";
 import type { PausasPendentes } from "@/lib/pausas";
 import { botaoSecundario, linkAcao, textoSuave } from "./estilos";
 import { IdentidadeCanal } from "./identidade-canal";
+import { AvisoDePausa, type ConfirmarPausa, type TentarPausa } from "./aviso-de-pausa";
 import { MenuDoTopo } from "./menu-do-topo";
 
 type Confirmar = (id: string) => Promise<EstadoAviso>;
@@ -74,15 +76,18 @@ function Grupo({ rotulo, titulo, descricao, total, children }: {
   );
 }
 
-export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa }: {
+export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa, tentarPausa }: {
   vendas: AvisosDeVenda | null;
   pausas: PausasPendentes | null;
   confirmarVenda: Confirmar;
-  confirmarPausa: Confirmar;
+  confirmarPausa: ConfirmarPausa;
+  tentarPausa: TentarPausa;
 }) {
+  const router = useRouter();
   const totalVendas = vendas?.total ?? 0;
   const totalPausas = pausas?.total ?? 0;
   const total = totalVendas + totalPausas;
+  const temAvisos = Boolean(total || pausas?.lista.length || pausas?.recentes.length);
   const pendencias = [
     totalVendas > 0 && `${totalVendas} ${totalVendas === 1 ? "venda" : "vendas"} para conferir`,
     totalPausas > 0 && `${totalPausas} ${totalPausas === 1 ? "anúncio" : "anúncios"} para pausar`,
@@ -90,7 +95,8 @@ export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa }:
 
   return (
     // Com pendências, no celular o painel se alinha ao cabeçalho para caber na tela.
-    <MenuDoTopo className={total ? "md:relative" : "relative"}>
+    <MenuDoTopo className={temAvisos ? "md:relative" : "relative"}
+      onToggle={({ currentTarget }) => { if (currentTarget.open) router.refresh(); }}>
       <summary
         className="relative grid min-h-11 min-w-10 place-items-center text-destaque"
         aria-label={pendencias ? `Notificações: ${pendencias}` : "Notificações"}
@@ -102,7 +108,7 @@ export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa }:
           </span>
         )}
       </summary>
-      {total > 0 ? (
+      {temAvisos ? (
         <div className={`${painel} inset-x-4 max-h-[70dvh] overflow-y-auto p-4 md:inset-x-auto md:right-0 md:w-96`}>
           {vendas && totalVendas > 0 && (
             <Grupo
@@ -126,27 +132,18 @@ export function Notificacoes({ vendas, pausas, confirmarVenda, confirmarPausa }:
               ))}
             </Grupo>
           )}
-          {pausas && totalPausas > 0 && (
-            <Grupo
-              rotulo="Anúncios para pausar"
-              titulo={`Pause ${totalPausas === 1 ? "este anúncio" : "estes anúncios"}`}
-              descricao="A peça está sem estoque, mas o anúncio continua ativo."
-              total={totalPausas}
-            >
-              {pausas.lista.map(({ anuncioId, titulo, canal, url }) => (
-                <Aviso
-                  key={anuncioId}
-                  canal={canal}
-                  titulo={titulo}
-                  link={(idTitulo) => url && (
-                    <a href={url} target="_blank" rel="noreferrer" aria-describedby={idTitulo} className={`${linkAcao} min-h-11`}>
-                      Abrir anúncio
-                      <ExternalLink size={15} aria-hidden="true" />
-                    </a>
-                  )}
-                  botao="Já pausei"
-                  confirmar={() => confirmarPausa(anuncioId)}
-                />
+          {pausas && pausas.lista.length > 0 && (
+            <Grupo rotulo="Anúncios para pausar"
+              titulo={totalPausas > 0 ? "Anúncios sem estoque" : "Pausas em andamento"} total={totalPausas}>
+              {pausas.lista.map((pausa) => (
+                <AvisoDePausa key={pausa.evento_id ?? pausa.anuncio_id} pausa={pausa} confirmar={confirmarPausa} tentar={tentarPausa} />
+              ))}
+            </Grupo>
+          )}
+          {pausas && pausas.recentes.length > 0 && (
+            <Grupo rotulo="Resoluções recentes" titulo="Resoluções recentes" total={pausas.recentes.length}>
+              {pausas.recentes.map((pausa) => (
+                <AvisoDePausa key={pausa.evento_id ?? pausa.anuncio_id} pausa={pausa} confirmar={confirmarPausa} tentar={tentarPausa} />
               ))}
             </Grupo>
           )}

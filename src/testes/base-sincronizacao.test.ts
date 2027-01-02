@@ -285,7 +285,7 @@ describe("agendar_pausas: quais anúncios precisam sair do ar", () => {
 
     await salvarFicha(peca, 1);
     await salvarFicha(peca, 0);
-    expect(await eventos()).toHaveLength(4);
+    expect(await eventos()).toHaveLength(6);
   });
 
   it("não alcança a peça de outro vendedor, nem quando quem chama é o servidor", async () => {
