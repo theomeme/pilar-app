@@ -392,12 +392,11 @@ describe.each([
   it("Entendi encerra o aviso no histórico, e só o dono dele consegue", async () => {
     await importar("MLB1");
     await vender({ quantidade: 2 });
-    const entendi = (quem: string) => banco.como<{ acao: string }>(quem, `
-      update eventos_sync set status = 'ok', concluido_em = now()
-       where status = 'alerta_manual' and acao in ('venda_sem_estoque', 'venda_cancelada') returning acao`);
-
-    expect(await entendi(beto)).toEqual([]);
-    expect(await entendi(ana)).toEqual([{ acao: "venda_sem_estoque" }]);
+    const [{ id }] = await banco.conferir<{ id: string }>(
+      "select id from eventos_sync where user_id = $1 and acao = 'venda_sem_estoque'", [ana]);
+    await banco.como(beto, "select confirmar_aviso_venda($1)", [id]);
+    expect((await eventos()).at(-1)?.status).toBe("alerta_manual");
+    await banco.como(ana, "select confirmar_aviso_venda($1)", [id]);
 
     expect((await eventos()).map(({ acao, status }) => [acao, status])).toEqual([["baixar_estoque", "ok"], ["venda_sem_estoque", "ok"]]);
   });

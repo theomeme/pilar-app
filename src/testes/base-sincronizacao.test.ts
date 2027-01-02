@@ -281,18 +281,18 @@ describe("agendar_pausas: quais anúncios precisam sair do ar", () => {
 
     await salvarFicha(peca, 1);
     await salvarFicha(peca, 0);
-    expect(await eventos()).toEqual([PAUSAR_ML, PAUSAR_ML, ALERTAR_ENJOEI, ALERTAR_ENJOEI]);
+    expect(await eventos()).toEqual([{ ...PAUSAR_ML, status: "ok" }, PAUSAR_ML, { ...ALERTAR_ENJOEI, status: "ok" }, ALERTAR_ENJOEI]);
 
     await salvarFicha(peca, 1);
     await salvarFicha(peca, 0);
-    expect(await eventos()).toHaveLength(4);
+    expect((await eventos() as { status: string }[]).filter(({ status }) => status !== "ok")).toHaveLength(2);
+    expect(await eventos()).toHaveLength(6);
   });
 
   it("não alcança a peça de outro vendedor, nem quando quem chama é o servidor", async () => {
     const peca = await anunciarNosDois();
 
-    await banco.como(beto, "select agendar_pausas($1, $2)", [ana, peca]);
-    await banco.como(beto, "select agendar_pausas($1, $2)", [beto, peca]);
+    await expect(banco.como(beto, "select agendar_pausas($1, $2)", [ana, peca])).rejects.toThrow("permission denied");
     await banco.comoServidor("select agendar_pausas($1, $2)", [beto, peca]);
 
     expect(await eventos()).toEqual([]);

@@ -117,7 +117,7 @@ describe("salvar_peca", () => {
     const versao = await versaoDe(id);
 
     await expect(salvar({ id, versao, titulo: "Do Beto", url: LINK_NOVO }, beto)).rejects.toThrow("peca_mudou");
-    await expect(salvar({}, null)).rejects.toThrow("nao_autenticado");
+    await expect(salvar({}, null)).rejects.toThrow("permission denied");
 
     expect(await pecas()).toMatchObject([{ titulo: "Jaqueta" }]);
     expect(await anuncios()).toMatchObject([{ url: LINK }]);

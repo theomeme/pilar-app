@@ -24,6 +24,7 @@ type Gravacao = "criado" | "atualizado" | "ignorado" | "falhou";
 async function gravarAnuncio(
   supabase: Cliente,
   contaId: string,
+  lojaId: string,
   anuncio: AnuncioMl,
   codigosDeErro: Set<string>,
 ): Promise<Gravacao> {
@@ -36,6 +37,9 @@ async function gravarAnuncio(
     p_quantidade: anuncio.quantidade,
     p_status: anuncio.status,
     p_foto_url: anuncio.fotoUrl,
+    p_status_bruto: anuncio.vendedorId === lojaId ? anuncio.statusBruto : null,
+    p_observado_em: anuncio.observadoEm,
+    p_loja_id: lojaId,
   });
   if (error) {
     codigosDeErro.add(error.code || "sem código");
@@ -76,7 +80,7 @@ export async function importarAnunciosMercadoLivre(
     const gravacoes = await Promise.all(
       anuncios
         .slice(i, i + GRAVACOES_POR_VEZ)
-        .map((anuncio) => gravarAnuncio(supabase, token.contaId, anuncio, codigosDeErro)),
+        .map((anuncio) => gravarAnuncio(supabase, token.contaId, token.idExterno, anuncio, codigosDeErro)),
     );
     for (const gravacao of gravacoes) total[gravacao] += 1;
   }

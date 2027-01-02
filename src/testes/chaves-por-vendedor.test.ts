@@ -26,7 +26,9 @@ async function montarLoja(vendedor: string) {
   const peca = await inserir("insert into produtos (user_id, titulo) values ($1, 'Jaqueta')");
   const anuncio = await inserir("insert into anuncios (user_id, produto_id, conta_id, canal) values ($1, $2, $3, 'mercado_livre')", peca, conta);
   const venda = await inserir("insert into pedidos (user_id, anuncio_id, canal, id_externo, vendido_em) values ($1, $2, 'mercado_livre', gen_random_uuid(), now())", anuncio);
-  const evento = await inserir("insert into eventos_sync (user_id, anuncio_id, pedido_id, acao) values ($1, $2, $3, 'pausar')", anuncio, venda);
+  const [{ id: evento }] = await banco.comoServidor<{ id: string }>(
+    "insert into eventos_sync (user_id, anuncio_id, pedido_id, acao) values ($1, $2, $3, 'pausar') returning id",
+    [vendedor, anuncio, venda]);
   return { conta, peca, anuncio, venda, evento };
 }
 
@@ -37,12 +39,15 @@ describe("referências entre tabelas", () => {
     ["pedidos.anuncio_id", "anuncio", "insert into pedidos (user_id, anuncio_id, canal, id_externo, vendido_em) values ($1, $2, 'enjoei', gen_random_uuid(), now()) returning id"],
     ["eventos_sync.anuncio_id", "anuncio", "insert into eventos_sync (user_id, anuncio_id, acao) values ($1, $2, 'pausar') returning id"],
     ["eventos_sync.pedido_id", "venda", "insert into eventos_sync (user_id, pedido_id, acao) values ($1, $2, 'pausar') returning id"],
-  ] as const)("%s só aceita dados do mesmo vendedor", async (_, alvo, inserir) => {
+  ] as const)("%s só aceita dados do mesmo vendedor", async (referencia, alvo, inserir) => {
     const daAna = await montarLoja(ana);
     const doBeto = await montarLoja(beto);
 
-    expect(await banco.como(beto, inserir, [beto, doBeto[alvo]])).toHaveLength(1);
-    await expect(banco.como(beto, inserir, [beto, daAna[alvo]])).rejects.toThrow("foreign key constraint");
+    const gravar = (id: string) => referencia.startsWith("eventos_sync")
+      ? banco.comoServidor(inserir, [beto, id])
+      : banco.como(beto, inserir, [beto, id]);
+    expect(await gravar(doBeto[alvo])).toHaveLength(1);
+    await expect(gravar(daAna[alvo])).rejects.toThrow("foreign key constraint");
   });
 
   it("toda referência e toda chave única inclui o vendedor, também nas próximas migrations", async () => {
@@ -85,17 +90,19 @@ describe("histórico de vendas e eventos", () => {
     await expect(banco.como(ana, sql)).rejects.toThrow("permission denied");
   });
 
-  it("o vendedor conclui um evento e troca o anúncio da venda e do evento", async () => {
+  it("a confirmação manual conclui o evento e o vendedor pode trocar o anúncio da venda", async () => {
     const loja = await montarLoja(ana);
     const [{ id: outro }] = await banco.como<{ id: string }>(ana,
       "insert into anuncios (user_id, produto_id, canal) values ($1, $2, 'enjoei') returning id", [ana, loja.peca]);
 
-    expect(await banco.como(ana, "update eventos_sync set status = 'ok', concluido_em = now() returning status"))
-      .toEqual([{ status: "ok" }]);
+    expect(await banco.como(ana, "update eventos_sync set status = 'ok', concluido_em = now() returning id")).toEqual([]);
+    await banco.como(ana, "update produtos set quantidade = 0 where id = $1", [loja.peca]);
+    await banco.como(ana, "select confirmar_pausa_manual($1)", [loja.anuncio]);
+    expect(await banco.como(ana, "select status, resultado_pausa from eventos_sync"))
+      .toEqual([{ status: "ok", resultado_pausa: "confirmado_manualmente" }]);
     expect(await banco.como(ana, "update pedidos set anuncio_id = $1 returning anuncio_id", [outro]))
       .toEqual([{ anuncio_id: outro }]);
-    expect(await banco.como(ana, "update eventos_sync set anuncio_id = $1 returning anuncio_id", [outro]))
-      .toEqual([{ anuncio_id: outro }]);
+    await expect(banco.como(ana, "update eventos_sync set anuncio_id = $1", [outro])).rejects.toThrow("permission denied");
   });
 });
 

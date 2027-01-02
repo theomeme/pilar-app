@@ -23,7 +23,7 @@ describe("processarSincronizacao", () => {
   function contasNoBanco(...contas: object[]) {
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => {
       consultas.push(new URL(url));
-      return Response.json(contas);
+      return Response.json(new URL(url).pathname.endsWith("/contas_com_pausas_em_verificacao") ? [] : contas);
     }));
   }
 
@@ -63,6 +63,14 @@ describe("processarSincronizacao", () => {
     await expect(processarSincronizacao()).resolves.toEqual({ contas: 2, adiadas: 0, falhas: 0 });
     expect(feito).toEqual(["vendas conta-a", "pausas conta-a", "pausas conta-b"]);
     expect(consultas[0].searchParams.get("or")).toBe("(vendas_ativas.is.true,pausa_ativa.is.true)");
+  });
+
+  it("volta a conferir uma escrita que saiu antes de o vendedor desligar a pausa", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => new URL(url).pathname.includes("/rpc/")
+      ? Response.json([{ conta_id: "conta-b", user_id: "user-b" }])
+      : Response.json([conta("a", true, true)])));
+    await processarSincronizacao();
+    expect(feito).toEqual(["vendas conta-a", "pausas conta-a", "pausas conta-b"]);
   });
 
   it("não roda uma opção que o vendedor ligou mas o ambiente ainda não liberou", async () => {

@@ -43,7 +43,7 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       (select definicao ~ 'quantidade\)?::bigint \* preco' from painel)),
     ('0010_permissoes_tabelas.sql',
       has_table_privilege('authenticated', to_regclass('public.produtos'), 'select')
-      and has_table_privilege('authenticated', to_regclass('public.eventos_sync'), 'insert')
+      and has_table_privilege('authenticated', to_regclass('public.eventos_sync'), 'select')
       and has_table_privilege('authenticated', to_regclass('public.valor_estoque'), 'select')),
     ('0011_valor_estoque_so_ativos.sql',
       exists (select from colunas where nome = 'valor_estoque.pecas_pausadas')),
@@ -80,6 +80,12 @@ select migration, case when aplicada then 'sim' else 'NÃO' end as aplicada
       and exists (select from funcoes where nome = 'guardar_loja_dos_anuncios' and codigo ~ 'user_id = old.user_id')
       and exists (select from funcoes where nome = 'religar_anuncios_da_loja' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = new.id_externo')
       and exists (select from funcoes where nome = 'trocar_loja_dos_anuncios' and codigo ~ 'user_id = new.user_id' and codigo ~ 'loja_id = old.id_externo' and codigo ~ 'loja_id = new.id_externo')
-      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and codigo ~ 'loja_id'))
+      and exists (select from funcoes where nome = 'importar_anuncio_mercado_livre' and codigo ~ 'loja_id')),
+    ('0020_pausa_automatica.sql',
+      exists (select from colunas where nome = 'produtos.versao_estoque')
+      and exists (select from colunas where nome = 'eventos_sync.resultado_pausa')
+      and not has_table_privilege('authenticated', to_regclass('public.eventos_sync'), 'insert')
+      and to_regclass('public.eventos_pausa_aberta_idx') is not null
+      and exists (select from funcoes where nome = 'reservar_pausas' and codigo ~ 'skip locked'))
   ) as conferencia (migration, aplicada)
  order by migration;

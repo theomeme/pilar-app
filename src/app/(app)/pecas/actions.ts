@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { buscarSituacoesDePausa } from "@/lib/pausas";
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { paraCentavos } from "@/lib/dinheiro";
 import { lerAnuncioEnjoei } from "@/lib/enjoei";
 
@@ -121,10 +123,12 @@ export async function venderNoEnjoei(id: string, _: Estado, formData: FormData):
   revalidatePath("/painel");
   revalidatePath("/canais");
   revalidatePath(`/pecas/${id}`);
-  return {
-    ok:
-      restante === 0
-        ? "Venda registrada. Era a última unidade."
-        : `Venda registrada. Restam ${restante}.`,
-  };
+  if (restante === 0) {
+    const pausas = sincronizacaoLiberada("pausa") ? await buscarSituacoesDePausa(supabase, id) : null;
+    const mensagem = pausas?.some(({ automatica }) => automatica)
+      ? " A pausa no Mercado Livre será processada em seguida."
+      : "";
+    return { ok: `Venda registrada. Estoque zerado.${mensagem}` };
+  }
+  return { ok: `Venda registrada. Restam ${restante}.` };
 }
