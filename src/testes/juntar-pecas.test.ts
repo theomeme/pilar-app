@@ -152,7 +152,7 @@ describe("juntar_pecas: peça que já foi vendida", () => {
     await expect(juntar(await pecaDoAnuncio(), manual, { estoque: 1 })).resolves.toBe(0);
   });
 
-  it("não repete a pausa que já estava pendente", async () => {
+  it("encerra a pendência do vínculo antigo e mantém uma aberta na peça que fica", async () => {
     const manual = await cadastrar(ANA);
     await importar();
     const importada = await pecaDoAnuncio();
@@ -161,7 +161,11 @@ describe("juntar_pecas: peça que já foi vendida", () => {
 
     await juntar(importada, manual, { estoque: 0 });
 
-    expect(await eventos()).toEqual([{ canal: "mercado_livre", acao: "pausar", status: "pendente" }]);
+    expect(await eventos()).toHaveLength(2);
+    expect(await eventos()).toEqual(expect.arrayContaining([
+      { canal: "mercado_livre", acao: "pausar", status: "ok" },
+      { canal: "mercado_livre", acao: "pausar", status: "pendente" },
+    ]));
   });
 });
 
@@ -238,7 +242,7 @@ describe("juntar_pecas: cada vendedor só junta o que é dele", () => {
     const peca = await cadastrar(ANA);
     const outra = await cadastrar(ANA);
 
-    await expect(juntar(peca, outra, { usuario: null })).rejects.toThrow("nao_autenticado");
+    await expect(juntar(peca, outra, { usuario: null })).rejects.toThrow("permission denied");
     await expect(juntar(peca, peca)).rejects.toThrow("mesma_peca");
     await expect(juntar(peca, outra, { estoque: -1 })).rejects.toThrow("estoque_invalido");
     expect(await pecas()).toHaveLength(2);

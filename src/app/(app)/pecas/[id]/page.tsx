@@ -9,6 +9,8 @@ import { PecaForm } from "@/components/peca-form";
 import { VendaEnjoei } from "@/components/venda-enjoei";
 import { VendaMercadoLivre } from "@/components/venda-mercado-livre";
 import { centavosParaCampo } from "@/lib/dinheiro";
+import { buscarSituacoesDePausa } from "@/lib/pausas";
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { fotoDaPeca } from "@/lib/pecas";
 import { createClient } from "@/lib/supabase/server";
 import { atualizarPeca, excluirPeca, venderNoEnjoei } from "../actions";
@@ -44,7 +46,7 @@ export default async function PecaPage({
 
   const enjoei = peca.anuncios?.find((anuncio) => anuncio.canal === "enjoei");
   const importados = (peca.anuncios ?? []).filter((anuncio) => anuncio.canal === "mercado_livre").map(({ id }) => id);
-  const [ultimaVenda, vendaMercadoLivre] = await Promise.all([
+  const [ultimaVenda, vendaMercadoLivre, pausas] = await Promise.all([
     enjoei && peca.quantidade === 0
       ? supabase.from("pedidos").select("bruto_centavos, vendido_em").eq("anuncio_id", enjoei.id)
         .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
@@ -53,6 +55,7 @@ export default async function PecaPage({
       ? supabase.from("pedidos").select("quantidade, vendido_em, cancelado_em").in("anuncio_id", importados)
         .order("vendido_em", { ascending: false }).limit(1).maybeSingle()
       : null,
+    peca.anuncios?.length ? buscarSituacoesDePausa(supabase, peca.id) : [],
   ]);
 
   return (
@@ -87,7 +90,8 @@ export default async function PecaPage({
           }}
         />
         <aside className="grid min-w-0 gap-6">
-          <AnunciosVinculados anuncios={peca.anuncios} />
+          <AnunciosVinculados anuncios={peca.anuncios} pausas={pausas} pausaLiberada={sincronizacaoLiberada("pausa")} />
+          {pausas === null && <p role="alert" className="text-sm text-erro">Não foi possível conferir a pausa. Recarregue a ficha.</p>}
           {vendaMercadoLivre && (
             <VendaMercadoLivre venda={vendaMercadoLivre.data} erro={Boolean(vendaMercadoLivre.error)} />
           )}
@@ -101,6 +105,7 @@ export default async function PecaPage({
               foto={fotoDaPeca(peca.anuncios)}
               venda={ultimaVenda?.data}
               erroVenda={Boolean(ultimaVenda?.error)}
+              pausaAutomatica={sincronizacaoLiberada("pausa") && Boolean(pausas?.some(({ automatica }) => automatica))}
             />
           )}
           {importados.length > 0 && (

@@ -44,3 +44,17 @@ export async function buscarPausasPendentes(supabase: Cliente): Promise<PausasPe
     total: count,
   };
 }
+
+export type SituacaoPausa = {
+  anuncio_id: string;
+  resultado: "pausado_pelo_pilar" | "ja_fora_do_ar" | "confirmado_manualmente" | "pausado_apos_reposicao" | null;
+  erro: string | null;
+  pendente: boolean;
+  automatica: boolean;
+  reenviavel: boolean;
+};
+
+export async function buscarSituacoesDePausa(supabase: Cliente, pecaId: string) {
+  const { data, error } = await supabase.rpc("situacao_pausa_peca", { p_produto_id: pecaId });
+  return error ? null : data as SituacaoPausa[];
+}

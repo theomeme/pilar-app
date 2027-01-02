@@ -93,7 +93,9 @@ async function gravarTokensRenovados(
       atualizada_em: agora.toISOString(),
     })
     .eq("id", conta.id)
-    .eq("user_id", conta.user_id);
+    .eq("user_id", conta.user_id)
+    .eq("id_externo", conta.id_externo)
+    .eq("refresh_token_cifrado", conta.refresh_token_cifrado);
   if (error) throw new ErroMercadoLivre("falha");
 }
 
@@ -115,7 +117,7 @@ function tokenDaConta(conta: ContaMercadoLivre): TokenValido {
   }
 }
 
-async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre): Promise<TokenValido> {
+async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre, prazo: number): Promise<TokenValido> {
   if (!conta.refresh_token_cifrado) return { ok: false, motivo: "reconectar" };
 
   let refresh: string;
@@ -126,9 +128,9 @@ async function renovarConta(supabase: Cliente, conta: ContaMercadoLivre): Promis
   }
 
   try {
-    const tokens = await renovarTokens(refresh);
+    const tokens = await renovarTokens(refresh, prazo);
+    if (!conta.id_externo || String(tokens.user_id) !== conta.id_externo) return { ok: false, motivo: "reconectar" };
     await gravarTokensRenovados(supabase, conta, tokens);
-    if (!conta.id_externo) return { ok: false, motivo: "reconectar" };
     return {
       ok: true,
       accessToken: tokens.access_token,
@@ -162,7 +164,8 @@ async function liberarRenovacao(supabase: Cliente, conta: ContaMercadoLivre): Pr
     .from("contas_canal")
     .update({ renovando_ate: null })
     .eq("id", conta.id)
-    .eq("user_id", conta.user_id);
+    .eq("user_id", conta.user_id)
+    .eq("id_externo", conta.id_externo);
 }
 
 /**
@@ -171,21 +174,39 @@ async function liberarRenovacao(supabase: Cliente, conta: ContaMercadoLivre): Pr
  * O refresh token do Mercado Livre vale uma vez só, e a importação do vendedor pode rodar junto
  * com a rotina do servidor. Quem reserva no banco renova; os outros esperam o token novo.
  */
-export async function obterTokenValido(supabase: Cliente, userId: string): Promise<TokenValido> {
-  const desistirEm = Date.now() + ESPERA_RENOVACAO_MS;
+export async function obterTokenValido(
+  supabase: Cliente,
+  userId: string,
+  { prazo = Infinity, acessoRecusado, contaEsperada }: {
+    prazo?: number;
+    acessoRecusado?: string;
+    contaEsperada?: { contaId: string; idExterno: string };
+  } = {},
+): Promise<TokenValido> {
+  const desistirEm = Math.min(Date.now() + ESPERA_RENOVACAO_MS, prazo);
+  function lerToken(conta: ContaMercadoLivre): TokenValido | null {
+    if (!conta.id_externo || (contaEsperada && (conta.id !== contaEsperada.contaId || conta.id_externo !== contaEsperada.idExterno))) {
+      return { ok: false, motivo: "reconectar" };
+    }
+    if (precisaRenovar(conta.token_expira_em)) return null;
+    const token = tokenDaConta(conta);
+    return token.ok && token.accessToken === acessoRecusado ? null : token;
+  }
 
   for (;;) {
     const conta = await lerConta(supabase, userId);
     if (!conta) return { ok: false, motivo: "ausente" };
-    if (!precisaRenovar(conta.token_expira_em)) return tokenDaConta(conta);
+    const token = lerToken(conta);
+    if (token) return token;
+    if (Date.now() >= prazo) throw new ErroMercadoLivre("prazo");
 
     if (await reservarRenovacao(supabase, conta)) {
       try {
         // Outro servidor pode ter terminado entre a leitura e a reserva: o refresh lido já foi gasto.
         const atual = await lerConta(supabase, userId);
         if (!atual) return { ok: false, motivo: "ausente" };
-        if (!precisaRenovar(atual.token_expira_em)) return tokenDaConta(atual);
-        return await renovarConta(supabase, atual);
+        if (atual.id !== conta.id || atual.id_externo !== conta.id_externo) return { ok: false, motivo: "reconectar" };
+        return lerToken(atual) ?? await renovarConta(supabase, atual, prazo);
       } finally {
         await liberarRenovacao(supabase, conta);
       }

@@ -24,7 +24,7 @@ vi.mock("../actions", () => ({
 /** `respostas` troca o que uma consulta devolve. */
 function clienteComPeca(
   peca: Record<string, unknown> | null,
-  respostas: Partial<Record<"peca" | "pedidos" | "vendaMercadoLivre", object>> = {},
+  respostas: Partial<Record<"peca" | "pedidos" | "vendaMercadoLivre" | "pausas", object>> = {},
 ) {
   // A venda do Enjoei procura por um anúncio, e a do Mercado Livre, por uma lista deles.
   const pedidos = (resposta: object = { data: null }) => {
@@ -34,6 +34,7 @@ function clienteComPeca(
   const vendasMercadoLivre = vi.fn<(coluna: string, anuncios: string[]) => object>(() => pedidos(respostas.vendaMercadoLivre));
   return {
     vendasMercadoLivre,
+    rpc: vi.fn(async () => respostas.pausas ?? { data: [] }),
     from: vi.fn((tabela) => {
       if (tabela === "pedidos") {
         return { select: vi.fn(() => ({ eq: vi.fn(() => pedidos(respostas.pedidos)), in: vendasMercadoLivre })) };

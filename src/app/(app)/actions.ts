@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ACOES_DE_AVISO } from "@/lib/avisos-venda";
+import { sincronizacaoLiberada } from "@/lib/sincronizacao/opcoes";
 import { TAMANHO_NOME_LOJA } from "@/lib/loja";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,11 +17,28 @@ export async function confirmarPausa(anuncioId: string): Promise<EstadoAviso> {
   if (!user) redirect("/login");
 
   const { error } = await supabase.rpc("confirmar_pausa_manual", { p_anuncio_id: anuncioId });
-  if (error) return { erro: "Não foi possível confirmar a pausa. Tente de novo." };
+  if (error) return {
+    erro: error.message.includes("pausa_em_andamento")
+      ? "O Pilar está conferindo a pausa. Aguarde um instante e tente de novo."
+      : "Não foi possível confirmar a pausa. Tente de novo.",
+  };
 
   // O sino fica no layout, então aparece em todas as telas.
   revalidatePath("/", "layout");
   return { ok: "Anúncio marcado como pausado." };
+}
+
+export async function reenviarPausa(anuncioId: string): Promise<EstadoAviso> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  if (!sincronizacaoLiberada("pausa")) return { erro: "A pausa automática está indisponível." };
+  const { error } = await supabase.rpc("reenviar_pausa", { p_anuncio_id: anuncioId });
+  if (error) return { erro: "Não foi possível agendar. Confira a conexão com a loja em Canais." };
+
+  revalidatePath("/", "layout");
+  return { ok: "Nova tentativa agendada." };
 }
 
 /** Tira do sino um aviso de venda. O evento continua no histórico. */
@@ -32,13 +49,7 @@ export async function confirmarAvisoDeVenda(eventoId: string): Promise<EstadoAvi
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { error } = await supabase
-    .from("eventos_sync")
-    .update({ status: "ok", concluido_em: new Date().toISOString() })
-    .eq("id", eventoId)
-    .eq("user_id", user.id)
-    .eq("status", "alerta_manual")
-    .in("acao", ACOES_DE_AVISO);
+  const { error } = await supabase.rpc("confirmar_aviso_venda", { p_evento_id: eventoId });
   if (error) return { erro: "Não foi possível salvar. Tente de novo." };
 
   revalidatePath("/", "layout");

@@ -18,7 +18,10 @@ beforeAll(async () => {
 afterAll(() => banco.fechar());
 
 async function importar(status = "ativo") {
-  await banco.como(ana, "select importar_anuncio_mercado_livre($1, 'MLB1', 'https://ml.test/MLB1', 'Jaqueta', 10000, 1, $2)", [conta, status]);
+  const bruto = { ativo: "active", pausado: "paused", encerrado: "closed" }[status];
+  await banco.como(ana, `select importar_anuncio_mercado_livre(
+    $1, 'MLB1', 'https://ml.test/MLB1', 'Jaqueta', 10000, 1, $2, null, $3, clock_timestamp(), '1'
+  )`, [conta, status, bruto]);
 }
 
 const vender = () => banco.como(ana, "select registrar_venda_manual($1, 'enjoei', 8990)", [peca]);
@@ -88,7 +91,7 @@ describe("pausa manual depois da venda", () => {
     await vender();
 
     await expect(confirmar(beto)).rejects.toThrow("anuncio_indisponivel");
-    await expect(confirmar(null)).rejects.toThrow("nao_autenticado");
+    await expect(confirmar(null)).rejects.toThrow("permission denied");
     expect(await pendentes(beto)).toEqual([]);
     expect(await statusAnuncio()).toBe("ativo");
     expect(await eventos()).toEqual([{ acao: "pausar", status: "pendente", concluido: false }]);
@@ -130,7 +133,7 @@ describe("pausa manual depois da venda", () => {
       .toEqual([{ acao: "alertar_enjoei", status: "ok" }]);
   });
 
-  it("só muda status e concluido_em dos eventos", async () => {
+  it("preserva autoria, vínculo, tentativas e erro dos eventos", async () => {
     await vender();
     const resto = "select id, user_id, pedido_id, anuncio_id, acao, tentativas, erro, criado_em from eventos_sync where anuncio_id = $1";
     const antes = await banco.conferir(resto, [anuncio]);

@@ -24,6 +24,7 @@ export function VendaEnjoei({
   foto,
   venda,
   erroVenda = false,
+  pausaAutomatica = false,
 }: {
   action: (estado: Estado, formData: FormData) => Promise<Estado>;
   titulo: string;
@@ -33,6 +34,7 @@ export function VendaEnjoei({
   foto: string | null;
   venda?: Venda | null;
   erroVenda?: boolean;
+  pausaAutomatica?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [aviso, setAviso] = useState<string>();
@@ -57,7 +59,7 @@ export function VendaEnjoei({
       ) : (
         <p className={`mt-2 ${textoSuave}`}>
           {ultimaVenda
-            ? `Venda registrada em ${dataVenda.format(new Date(ultimaVenda.vendido_em))}. Confira se os anúncios estão pausados.`
+            ? `Venda registrada em ${dataVenda.format(new Date(ultimaVenda.vendido_em))}.${pausaAutomatica ? " O Pilar vai processar a pausa." : ""}`
             : "Registre a venda para dar baixa em uma unidade do estoque."}
         </p>
       )}
@@ -108,7 +110,7 @@ export function VendaEnjoei({
             {quantidade === 1 && (
               <div className="mt-5 flex items-start gap-3 rounded-lg bg-nevoa p-3.5 text-sm text-destaque">
                 <Info size={19} className="shrink-0" aria-hidden="true" />
-                <p><strong>Esta é a última unidade.</strong><br />Confira se os outros anúncios estão pausados.</p>
+                <p><strong>Esta é a última unidade.</strong><br />Confira os anúncios vinculados depois da venda.</p>
               </div>
             )}
             {estado?.erro && <p role="alert" className="mt-3 text-sm text-erro">{estado.erro}</p>}

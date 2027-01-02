@@ -1,5 +1,5 @@
 import type { StatusAnuncio } from "@/lib/anuncio";
-import { ANUNCIOS_SIMULADOS } from "./mock";
+import { ANUNCIOS_SIMULADOS, anuncioSimulado } from "./mock";
 import { ErroMercadoLivre, modoSimulado } from "./oauth";
 
 export const URL_API_ML = "https://api.mercadolibre.com";
@@ -15,11 +15,15 @@ export type AnuncioMl = {
   status: StatusAnuncio;
   url: string | null;
   fotoUrl: string | null;
+  statusBruto: string | null;
+  vendedorId: string | null;
+  observadoEm: string;
 };
 
 type ItemBruto = {
   id?: unknown;
   title?: unknown;
+  seller_id?: unknown;
   price?: unknown;
   available_quantity?: unknown;
   status?: unknown;
@@ -59,7 +63,7 @@ function fotoMl(item: ItemBruto): string | null {
   }
 }
 
-export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
+export function anuncioDeItem(item: ItemBruto, observadoEm = new Date().toISOString()): AnuncioMl | null {
   if (typeof item.id !== "string" || !item.id) return null;
   const titulo = typeof item.title === "string" ? item.title.trim() : "";
   if (!titulo) return null;
@@ -69,6 +73,9 @@ export function anuncioDeItem(item: ItemBruto): AnuncioMl | null {
     precoCentavos: precoMlParaCentavos(item.price),
     quantidade: quantidadeMl(item.available_quantity),
     status: statusMl(item.status),
+    statusBruto: typeof item.status === "string" ? item.status : null,
+    vendedorId: typeof item.seller_id === "number" || typeof item.seller_id === "string" ? String(item.seller_id) : null,
+    observadoEm,
     url: typeof item.permalink === "string" && item.permalink ? item.permalink : null,
     fotoUrl: fotoMl(item),
   };
@@ -154,7 +161,7 @@ export async function listarIdsAnuncios(idExterno: string, accessToken: string):
   return listarIdsPorOffset(idExterno, accessToken);
 }
 
-function itensDoLote(corpo: unknown): AnuncioMl[] {
+function itensDoLote(corpo: unknown, observadoEm: string): AnuncioMl[] {
   if (!Array.isArray(corpo)) throw new ErroMercadoLivre("falha");
   const anuncios: AnuncioMl[] = [];
   for (const entrada of corpo) {
@@ -162,7 +169,7 @@ function itensDoLote(corpo: unknown): AnuncioMl[] {
     const item = entrada as Record<string, unknown>;
     // Com o filtro body.*, a API não manda status_code e um item com erro chega vazio.
     if (!item.body || typeof item.body !== "object") continue;
-    const anuncio = anuncioDeItem(item.body as ItemBruto);
+    const anuncio = anuncioDeItem(item.body as ItemBruto, observadoEm);
     if (anuncio) anuncios.push(anuncio);
   }
   return anuncios;
@@ -175,7 +182,7 @@ export async function buscarDetalhesAnuncios(
   if (modoSimulado()) {
     const pedidos = new Set(ids);
     return ANUNCIOS_SIMULADOS.filter((anuncio) => pedidos.has(anuncio.id))
-      .map((anuncio) => anuncioDeItem(anuncio))
+      .map(({ id }) => anuncioDeItem(anuncioSimulado(id)!))
       .filter((anuncio): anuncio is AnuncioMl => anuncio !== null);
   }
 
@@ -186,9 +193,10 @@ export async function buscarDetalhesAnuncios(
     url.searchParams.set("ids", lote.join(","));
     url.searchParams.set(
       "attributes",
-      "body.id,body.title,body.price,body.available_quantity,body.status,body.permalink,body.thumbnail,body.secure_thumbnail",
+      "body.id,body.seller_id,body.title,body.price,body.available_quantity,body.status,body.permalink,body.thumbnail,body.secure_thumbnail",
     );
-    anuncios.push(...itensDoLote(await getMl(url.toString(), accessToken)));
+    const observadoEm = new Date().toISOString();
+    anuncios.push(...itensDoLote(await getMl(url.toString(), accessToken), observadoEm));
   }
   return anuncios;
 }

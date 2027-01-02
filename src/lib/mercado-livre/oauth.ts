@@ -151,7 +151,9 @@ function codigoErro(corpo: unknown, fallback: string): string {
   return fallback;
 }
 
-async function postToken(campos: Record<string, string>): Promise<TokensMl> {
+async function postToken(campos: Record<string, string>, prazo = Infinity): Promise<TokensMl> {
+  const tempo = Math.min(TEMPO_LIMITE_TOKEN_MS, prazo - Date.now());
+  if (tempo <= 0) throw new ErroMercadoLivre("prazo");
   const corpo = new URLSearchParams(campos);
   const resposta = await fetch(URL_TOKEN_ML, {
     method: "POST",
@@ -160,7 +162,7 @@ async function postToken(campos: Record<string, string>): Promise<TokensMl> {
       "content-type": "application/x-www-form-urlencoded",
     },
     body: corpo,
-    signal: AbortSignal.timeout(TEMPO_LIMITE_TOKEN_MS),
+    signal: AbortSignal.timeout(tempo),
   });
   const json = await lerJson(resposta);
   if (!resposta.ok) throw new ErroMercadoLivre(codigoErro(json, "falha"));
@@ -183,7 +185,7 @@ export async function trocarCodigo(code: string, codeVerifier: string): Promise<
   });
 }
 
-export async function renovarTokens(refreshToken: string): Promise<TokensMl> {
+export async function renovarTokens(refreshToken: string, prazo?: number): Promise<TokensMl> {
   if (modoSimulado()) {
     if (!refreshToken) throw new ErroMercadoLivre("invalid_grant");
     return TOKEN_RENOVADO_SIMULADO;
@@ -194,7 +196,7 @@ export async function renovarTokens(refreshToken: string): Promise<TokensMl> {
     client_id: clientId,
     client_secret: clientSecret,
     refresh_token: refreshToken,
-  });
+  }, prazo);
 }
 
 export async function buscarApelido(accessToken: string): Promise<string | null> {

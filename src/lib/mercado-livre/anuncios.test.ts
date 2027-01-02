@@ -66,6 +66,9 @@ describe("anúncios do Mercado Livre", () => {
         status: "ativo",
         url: "https://produto.mercadolivre.com.br/MLB1",
         fotoUrl: "https://http2.mlstatic.com/D_MLB1-I.jpg",
+        statusBruto: "active",
+        vendedorId: null,
+        observadoEm: expect.any(String),
       },
       expect.objectContaining({ id: "MLB2", status: "pausado" }),
     ]);

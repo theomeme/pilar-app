@@ -95,7 +95,7 @@ No Pilar, a quantidade fica na peça, e não no anúncio. Cada peça é ligada a
 | Peças repetidas | Junta a peça importada com a que já tinha cadastrado, para ficar um estoque só |
 | Conta | Dá o nome da loja e escolhe o tema claro, escuro ou o do sistema |
 
-**A pausa nos canais ainda é manual.** O Pilar avisa, e o vendedor pausa o anúncio. A pausa automática está nos [próximos passos](#próximos-passos).
+**A pausa no Mercado Livre pode ser automática.** Quando a peça fica sem estoque, a ficha acompanha a confirmação. Para o Enjoei e para as pendências do Mercado Livre, abra o anúncio pelo Pilar e confirme com **Já pausei**.
 
 ### Feito com
 
@@ -246,7 +246,7 @@ O código e o encaminhamento de IP só entram depois desta configuração. Sem `
 
 ### Sincronização automática
 
-O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. A pausa automática dos anúncios ainda não existe: até ela chegar, deixe `SYNC_PAUSA` vazia.
+O Mercado Livre avisa a cada pedido, e o Pilar baixa o estoque em seguida. A cada 5 minutos, uma conferência lê os pedidos que mudaram e recupera o aviso que se perdeu. O mesmo agendamento processa as pausas elegíveis do Mercado Livre quando `SYNC_PAUSA=1` e a conta ligou a opção em **Canais**.
 
 Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em produção, nesta ordem:
 
@@ -289,9 +289,43 @@ Sem a configuração abaixo nada roda, e **Canais** não mostra a opção. Em pr
 
 Ao ligar, o vendedor escolhe se desconta desde a importação, desde o ponto em que a baixa já tinha parado, ou só a partir de agora. Se escolher o passado e já tiver dado baixa à mão, a venda é descontada de novo: confira o estoque dessas peças depois.
 
-Para parar, desligue a opção em **Canais** ou execute `select cron.unschedule('sincronizar');`, que para só a conferência. O Preview não tem agendamento nem vendas de verdade: com `ML_MOCK=1` e uma opção liberada, **Canais** mostra os botões **Sincronizar agora** e **Simular venda no Mercado Livre**.
+Para parar, desligue a opção em **Canais** ou execute `select cron.unschedule('sincronizar');`, que para só a conferência. O Preview com `ML_MOCK=1` oferece **Sincronizar agora** e, com a baixa liberada, **Simular venda no Mercado Livre**.
 
 <p align="right">(<a href="#readme-top">voltar ao topo</a>)</p>
+
+#### Piloto da pausa automática
+
+1. Aplique a migration `0020` no staging e publique um Preview com a chave de sincronização do staging, `ML_MOCK=1` e `SYNC_PAUSA=1`.
+2. Conecte a loja simulada, importe os anúncios e ligue **Pausa automática**. Na **Jaqueta simulada**, salve quantidade 1 e um link do Enjoei. Registre a venda no Enjoei e confira **Pausa pendente** na ficha. Em **Canais**, clique em **Sincronizar agora** e volte à ficha para conferir **Pausado** e **Pausado pelo Pilar**.
+3. Para o piloto real, use um ambiente com `ML_MOCK` desligado e habilite **Publicação e sincronização** com leitura e escrita no DevCenter e reconecte a loja de teste autorizada em **Canais**. Ligue **Pausa automática**, repita a venda e confira no Mercado Livre que o anúncio foi pausado com o mesmo preço e a mesma quantidade. [Permissões funcionais](https://developers.mercadolivre.com.br/pt_br/permissoes-funcionais) · [Sincronização de publicações](https://developers.mercadolivre.com.br/pt_br/produto-sincronizacao-de-publicacoes)
+4. Acompanhe o tempo de confirmação, a idade da pendência mais antiga e as falhas por código. A meta inicial é confirmar 95% das pausas elegíveis em até 10 minutos. Para suspender a automação, desative `SYNC_PAUSA` e publique de novo. A baixa de estoque e **Já pausei** seguem disponíveis.
+
+No SQL Editor, esta consulta resume os pedidos de pausa do piloto feitos desde o corte da conta. Use o mesmo período em que o cron e `SYNC_PAUSA` estiveram ativos para acompanhar a meta.
+
+```sql
+with fila as (
+  select e.*, e.resultado_pausa in ('pausado_pelo_pilar', 'ja_fora_do_ar', 'pausado_apos_reposicao') as confirmado
+    from eventos_sync e
+    join sincronizacao_conta s on s.user_id = e.user_id and s.conta_id = e.conta_pausa_id
+    join contas_canal c on c.user_id = e.user_id and c.id = s.conta_id and c.id_externo = e.loja_pausa_id
+   where e.acao = 'pausar' and e.versao_estoque is not null
+     and e.criado_em >= greatest(s.pausa_desde, now() - interval '7 days')
+     and e.resultado_pausa is distinct from 'obsoleta'
+)
+select count(*) as pedidos,
+       count(*) filter (where confirmado) as confirmacoes,
+       avg(concluido_em - criado_em) filter (where confirmado) as tempo_medio,
+       max(now() - criado_em) filter (where concluido_em is null) as pendencia_mais_antiga,
+       count(*) filter (where confirmado and criado_em <= now() - interval '10 minutes'
+                        and concluido_em - criado_em <= interval '10 minutes')
+         as confirmacoes_em_10_min,
+       count(*) filter (where criado_em <= now() - interval '10 minutes') as pedidos_com_10_min
+  from fila;
+
+select erro, status, count(*) from eventos_sync
+ where acao = 'pausar' and erro is not null and criado_em >= now() - interval '7 days'
+ group by erro, status order by count(*) desc;
+```
 
 ## Uso
 
@@ -347,7 +381,7 @@ Só o servidor do Next.js fala com o Supabase. As telas leem os dados no servido
 
 ## Próximos passos
 
-- [ ] Pausar automaticamente os anúncios nos outros canais
+- [ ] Sincronizar quantidade e reativar anúncios
 - [ ] Conectar a Amazon
 - [ ] Enviar alertas por e-mail
 

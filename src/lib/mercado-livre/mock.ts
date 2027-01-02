@@ -82,3 +82,13 @@ export function pedidoSimuladoNoPeriodo(id: string, de: Date, ate: Date | null) 
   if (!Number.isFinite(quando) || quando < de.getTime() || (ate && quando >= ate.getTime())) return null;
   return pedidoSimulado(id);
 }
+
+// Estado do marketplace simulado. A mesma publicação é visível à importação e ao processador.
+const ambiente = globalThis as typeof globalThis & { pausasMlSimuladas?: Set<string> };
+const pausados = (ambiente.pausasMlSimuladas ??= new Set<string>());
+export function anuncioSimulado(id: string, pausar = false) {
+  const item = ANUNCIOS_SIMULADOS.find((anuncio) => anuncio.id === id);
+  if (!item) return null;
+  if (pausar) pausados.add(id);
+  return { ...item, status: pausados.has(id) ? "paused" : item.status, seller_id: USUARIO_SIMULADO.id };
+}

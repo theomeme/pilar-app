@@ -46,8 +46,23 @@ export async function processarSincronizacao({ userId, vendaSimuladaEm }: { user
     .order("vendas_conferidas_em", { ascending: true, nullsFirst: true });
   if (userId) consulta = consulta.eq("user_id", userId);
 
-  const { data: contas, error } = await consulta;
+  const [{ data: contas, error }, verificacoes] = await Promise.all([
+    consulta,
+    pausa ? supabase.rpc("contas_com_pausas_em_verificacao", { p_user_id: userId ?? null }) : null,
+  ]);
   if (error) throw new Error(`sincronizacao_conta: ${error.code}`);
+  if (verificacoes?.error) throw new Error(`pausas_em_verificacao: ${verificacoes.error.code}`);
+
+  const emVerificacao = new Set<string>();
+  for (const { conta_id, user_id } of verificacoes?.data ?? []) {
+    emVerificacao.add(conta_id);
+    if (!contas.some((conta) => conta.conta_id === conta_id)) {
+      contas.push({
+        conta_id, user_id, pausa_ativa: false, vendas_ativas: false, vendas_conferidas_em: null,
+        vendas_desde: null, ultimo_erro: null, atualizada_em: "",
+      });
+    }
+  }
 
   for (const conta of contas) {
     if (Date.now() >= prazo) {
@@ -63,7 +78,7 @@ export async function processarSincronizacao({ userId, vendaSimuladaEm }: { user
         if (vista) resultado.vendaSimulada = vista;
       }]);
     }
-    if (pausa && conta.pausa_ativa) etapas.push(["pausas", processarPausas]);
+    if (pausa && (conta.pausa_ativa || emVerificacao.has(conta.conta_id))) etapas.push(["pausas", processarPausas]);
     for (const [nome, etapa] of etapas) {
       try {
         await etapa(supabase, conta, prazo);
