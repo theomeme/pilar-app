@@ -373,7 +373,7 @@ begin
   if p_evento_id is null or v_atual.evento_id is distinct from p_evento_id or not v_atual.ligada or not v_atual.conectada
     or v_anuncio.canal <> 'mercado_livre' then raise exception 'pausa_indisponivel'; end if;
   if v_atual.status = 'pendente' and v_atual.elegivel and
-     (v_atual.criado_em > now() - interval '10 minutes' or v_evento.pausa_solicitada_em is not null)
+     (v_atual.criado_em > now() - interval '10 minutes' or v_atual.pausa_solicitada_em is not null)
   then return; end if;
   if v_atual.reservada or v_atual.status = 'ok'
     or v_atual.erro = 'outro_titular' or (v_atual.erro = 'reconectar' and not v_atual.reconectada)
@@ -410,7 +410,8 @@ language sql set search_path = public, pg_temp as $$
   update eventos_sync e set pausa_reserva = gen_random_uuid(), travado_ate = now() + interval '45 seconds',
          tentativas = e.tentativas + 1, pausa_conta_em = candidata.atualizada_em
     from candidata
-   where e.user_id = p_user_id and e.id = candidata.id
+   where e.user_id = p_user_id and e.id = candidata.id and e.status = 'pendente'
+     and (e.travado_ate is null or e.travado_ate <= now()) and e.proxima_tentativa_em <= now()
    returning e.id, e.pausa_reserva, e.pausa_item, e.pausa_loja_id, e.tentativas;
 $$;
 
@@ -444,7 +445,8 @@ begin
     erro = p_erro, pausa_resultado = p_resultado,
     concluido_em = case when p_resultado is not null or p_proxima is null then clock_timestamp() end,
     proxima_tentativa_em = coalesce(p_proxima, proxima_tentativa_em), pausa_reserva = null, travado_ate = null
-  where user_id = p_user_id and id = p_evento_id and pausa_reserva = p_reserva and travado_ate > now();
+  where user_id = p_user_id and id = p_evento_id and status = 'pendente'
+    and pausa_reserva = p_reserva and travado_ate > now();
 
   if not found or p_status_canal is null or v_anuncio.produto_id is distinct from v_peca.id
      or v_anuncio.id_externo is distinct from v_evento.pausa_item or v_anuncio.loja_id is distinct from v_evento.pausa_loja_id
