@@ -238,3 +238,24 @@ it("a conferência de vendas reabre uma pausa manual e reconhece quando o anúnc
     [user, conta, anuncio]);
   expect(await situacoes(user, peca)).toMatchObject([{ evento_id: reaberta.evento_id, estado: "fora_do_ar", acao: false }]);
 });
+
+it("adia o e-mail já enfileirado se o vendedor reagenda a pausa durante os dez minutos", async () => {
+  const user = await vendedor();
+  await preferencia(user, true);
+  const { conta } = await venderNoEnjoei(user);
+  const [trabalho] = await reservarPausa(user, conta);
+  await banco.comoServidor("select concluir_tentativa_pausa($1, $2, $3, null, 'temporario', null, null, null)",
+    [user, trabalho.evento_id, trabalho.reserva]);
+  await enfileirar();
+  const [entrega] = await reservarEmail();
+  await banco.como(user, "select tentar_pausa_novamente($1)", [trabalho.evento_id]);
+  expect(await preparar(entrega)).toBeNull();
+  expect(await reservarEmail()).toEqual([]);
+
+  await banco.conferir("update eventos_sync set criado_em = now() - interval '11 minutes' where id = $1", [trabalho.evento_id]);
+  await banco.conferir("update preferencias_notificacao set alertas_pausa_desde = now() - interval '1 hour' where user_id = $1", [user]);
+  await banco.conferir("update entregas_alerta_pausa set disponivel_em = now() where id = $1", [entrega.id]);
+  const [adiada] = await reservarEmail();
+  expect(adiada.id).toBe(entrega.id);
+  expect((await preparar(adiada)).mensagem?.html).toContain("A pausa ainda não foi confirmada.");
+});

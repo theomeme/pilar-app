@@ -122,7 +122,8 @@ language sql security definer set search_path = public, pg_temp as $$
          cross join lateral situacoes_pausa(p_automatica, d.user_id, e.pausa_produto_id) s
          join preferencias_notificacao n on n.user_id = s.user_id
          join auth.users u on u.id = n.user_id
-         where (e.user_id, e.id) = (d.user_id, d.pausa_id) and s.evento_id = e.id and s.acao
+         where (e.user_id, e.id) = (d.user_id, d.pausa_id) and s.evento_id = e.id
+           and s.estado in ('manual', 'conferir', 'andamento')
            and n.alertas_pausa_email and e.criado_em >= n.alertas_pausa_desde
            and d.destinatario = u.email and u.email_confirmed_at is not null
        ))
@@ -189,7 +190,8 @@ begin
   cross join lateral situacoes_pausa(p_automatica, v_entrega.user_id, e.pausa_produto_id) s
   join preferencias_notificacao n on n.user_id = s.user_id
   where (e.user_id, e.id) = (v_entrega.user_id, v_entrega.pausa_id)
-    and s.evento_id = e.id and s.acao and n.alertas_pausa_email and e.criado_em >= n.alertas_pausa_desde;
+    and s.evento_id = e.id and s.estado in ('manual', 'conferir', 'andamento')
+    and n.alertas_pausa_email and e.criado_em >= n.alertas_pausa_desde;
   if not found then
     perform finalizar_alerta_pausa(p_id, p_reserva, 'cancelado', 'pendencia_encerrada', null, null);
     return jsonb_build_object('estado', 'cancelado');
@@ -206,8 +208,12 @@ begin
     return jsonb_build_object('estado', 'erro');
   end if;
 
-  if not p_enviar then
-    update entregas_alerta_pausa set reserva = null, reservada_ate = null
+  -- Uma retentativa pedida depois de enfileirar o e-mail pode reabrir a janela
+  -- de processamento. A mesma entrega espera até dez minutos da ocorrência.
+  if not p_enviar or v_situacao.estado = 'andamento' then
+    update entregas_alerta_pausa set reserva = null, reservada_ate = null,
+           disponivel_em = case when p_enviar then greatest(disponivel_em, v_situacao.criado_em + interval '10 minutes')
+                                else disponivel_em end
      where id = p_id and user_id = v_entrega.user_id;
     return null;
   end if;
